@@ -457,13 +457,6 @@ var errReadOnlyQueue = errors.New("read-only: the queue does not send")
 // queueSettle is the queue's settle; zero is its default. Tests shorten it.
 var queueSettle time.Duration
 
-// kindLabels are the app's names for agent kinds; any other kind shows as
-// itself, capitalised (kimi is Kimi).
-var kindLabels = map[string]string{
-	"claude": "Claude Code", "codex": "Codex", "gemini": "Gemini CLI", "copilot": "Copilot CLI",
-	"opencode": "OpenCode", "qwen": "Qwen Code", "cursor": "Cursor",
-}
-
 // parseKinds reads --kinds: a comma-separated list of herdr's agent kinds,
 // each at most once. Kinds aren't looked up on PATH: the service's PATH
 // isn't the pane's, and a kind's executable isn't always its name.
@@ -479,11 +472,7 @@ func parseKinds(v string) ([]hub.StartKind, error) {
 			return nil, fmt.Errorf("%w: --kinds: %q given twice", errUsage, k)
 		}
 		seen[k] = true
-		label := kindLabels[k]
-		if label == "" {
-			label = strings.ToUpper(k[:1]) + k[1:]
-		}
-		out = append(out, hub.StartKind{Kind: k, Label: label})
+		out = append(out, hub.StartKind{Kind: k, Label: hub.KindLabel(k)})
 	}
 	return out, nil
 }

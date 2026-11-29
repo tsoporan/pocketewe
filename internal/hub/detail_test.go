@@ -106,3 +106,11 @@ func TestTerminalDetailLastMessage(t *testing.T) {
 		t.Errorf("empty screen: last_message %q", *d.LastMessage)
 	}
 }
+
+func TestKindLabel(t *testing.T) {
+	for kind, want := range map[string]string{"claude": "Claude Code", "agy": "Antigravity", "grok": "Grok", "kimi": "Kimi", "": "Terminal"} {
+		if got := KindLabel(kind); got != want {
+			t.Errorf("KindLabel(%q) = %q, want %q", kind, got, want)
+		}
+	}
+}

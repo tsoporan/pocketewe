@@ -119,12 +119,16 @@ type Patch struct {
 	Starts *[]start.Job `json:"starts,omitempty"`
 }
 
-// Name is the herdr agent name, else the terminal title, else the agent kind.
+// Name is the herdr agent name, else the terminal title, else the agent
+// kind's label.
 func Name(a herdr.Agent) string {
-	for _, s := range []string{a.Name, a.TerminalTitleStripped, a.Title, a.DisplayAgent, a.Agent} {
+	for _, s := range []string{a.Name, a.TerminalTitleStripped, a.Title, a.DisplayAgent} {
 		if s != "" {
 			return s
 		}
+	}
+	if a.Agent != "" {
+		return KindLabel(a.Agent)
 	}
 	return a.PaneID
 }

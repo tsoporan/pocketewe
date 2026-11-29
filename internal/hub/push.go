@@ -54,15 +54,19 @@ func (h *Hub) focusEventLocked() {
 	}
 }
 
-// pushName is the push title: the herdr agent name, else the agent kind.
+// pushName is the push title: the herdr agent name, else the agent kind's
+// label.
 // Unlike Name it never falls back to the terminal title, which the program
 // in the pane sets (Claude Code puts its current task there), and a push
 // carries no screen text.
 func pushName(a herdr.Agent) string {
-	for _, s := range []string{a.Name, a.DisplayAgent, a.Agent} {
+	for _, s := range []string{a.Name, a.DisplayAgent} {
 		if s != "" {
 			return s
 		}
+	}
+	if a.Agent != "" {
+		return KindLabel(a.Agent)
 	}
 	return a.PaneID
 }

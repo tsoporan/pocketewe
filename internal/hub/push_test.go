@@ -7,6 +7,7 @@ import (
 
 	"github.com/tsoporan/herdr-pocket/internal/fakeherdr"
 	"github.com/tsoporan/herdr-pocket/internal/herdr"
+	"github.com/tsoporan/herdr-pocket/internal/hub"
 	"github.com/tsoporan/herdr-pocket/internal/push"
 )
 
@@ -148,7 +149,7 @@ func TestHubFeedsPush(t *testing.T) {
 	p.wait(t, "expiry off", func(p *pushRecorder) bool { return len(p.expiry) == 2 && p.expiry[1] == nil })
 }
 
-// The push title is the agent's herdr name, else its kind, never the
+// The push title is the agent's herdr name, else its kind's label, never the
 // terminal title: the program in the pane sets that (Claude Code puts its
 // current task there), and a push carries no screen text.
 func TestPushNameSkipsTerminalTitle(t *testing.T) {
@@ -167,7 +168,7 @@ func TestPushNameSkipsTerminalTitle(t *testing.T) {
 	p.mu.Lock()
 	a, _ := p.lastAgent(pane)
 	p.mu.Unlock()
-	if fx.Agents[0].TerminalTitleStripped == "" || a.Name != fx.Agents[0].Agent {
-		t.Fatalf("push name %q, want the agent kind %q (terminal title %q)", a.Name, fx.Agents[0].Agent, fx.Agents[0].TerminalTitleStripped)
+	if want := hub.KindLabel(fx.Agents[0].Agent); fx.Agents[0].TerminalTitleStripped == "" || a.Name != want {
+		t.Fatalf("push name %q, want the agent kind's label %q (terminal title %q)", a.Name, want, fx.Agents[0].TerminalTitleStripped)
 	}
 }

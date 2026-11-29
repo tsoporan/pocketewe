@@ -156,19 +156,12 @@ func sameCommand(screen, exact string) bool {
 	return exact != "" && squash(screen) == squash(exact)
 }
 
+// agentLabel is herdr's display name for the agent, else the app's.
 func agentLabel(a herdr.Agent) string {
 	if a.DisplayAgent != "" {
 		return a.DisplayAgent
 	}
-	switch a.Agent {
-	case "claude":
-		return "Claude Code"
-	case "codex":
-		return "Codex"
-	case "":
-		return "Terminal"
-	}
-	return a.Agent
+	return KindLabel(a.Agent)
 }
 
 // contextPct reads a ctx token given as a percentage ("27%"). A token count
