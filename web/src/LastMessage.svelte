@@ -5,13 +5,17 @@
   import { formatMessage, type Span } from "./lib/message";
 
   // clamp: false for short text that must always show whole, such as the question above the reply buttons.
-  let { text, plain, clamp = true }: { text: string; plain: boolean; clamp?: boolean } = $props();
+  // expanded is the agent view's: it stays open while the text changes (a
+  // terminal agent's lines change all the time) and closes on a new turn.
+  let {
+    text,
+    plain,
+    clamp = true,
+    expanded = $bindable(false),
+  }: { text: string; plain: boolean; clamp?: boolean; expanded?: boolean } = $props();
 
   const CLAMP_LINES = 12;
   const blocks = $derived(plain ? [] : formatMessage(text));
-  // Expanding is for this message; a new one starts clamped.
-  let expandedFor = $state<string | null>(null);
-  const expanded = $derived(expandedFor === text);
   let long = $state(false);
 
   // Whether the whole message is taller than the clamp, re-measured as it changes or reflows.
@@ -72,7 +76,7 @@
   </div>
 </div>
 {#if long}
-  <button type="button" class="whole" aria-expanded={expanded} onclick={() => (expandedFor = expanded ? null : text)}>
+  <button type="button" class="whole" aria-expanded={expanded} onclick={() => (expanded = !expanded)}>
     {expanded ? "Show less" : "Show the whole message"}
   </button>
 {/if}

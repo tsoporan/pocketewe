@@ -16,6 +16,7 @@
     onkey,
     onstay,
     onnext,
+    onterminal,
     hasNext,
   }: {
     question: Question;
@@ -30,6 +31,8 @@
     onkey: (key: string) => void;
     onstay: () => void;
     onnext: () => void;
+    /** Opens the full-screen terminal over the sheet. */
+    onterminal: () => void;
     /** Another agent in Needs you; without one, Next goes back to the list and says so. */
     hasNext: boolean;
   } = $props();
@@ -122,12 +125,14 @@
       {#if question.kind === "unknown" && question.screen}
         <pre>{question.screen}</pre>
       {/if}
+      <button type="button" class="term-link" onclick={onterminal}>Show terminal</button>
       <span class="foot">You can view this agent but not answer it.</span>
     {:else if question.kind === "unknown"}
       {#if question.screen}
         <pre>{question.screen}</pre>
       {/if}
       <QuickKeys {onkey} />
+      <button type="button" class="term-open" onclick={onterminal}>Open the terminal</button>
       <span class="foot">Couldn't read the choices from the agent's screen. Keys go straight to the agent.</span>
     {:else}
       <div class="options">
@@ -155,6 +160,7 @@
         </form>
       {/if}
       <span class="foot">{foot}</span>
+      <button type="button" class="term-link" onclick={onterminal}>Show terminal</button>
     {/if}
   </section>
 {/if}
@@ -277,18 +283,46 @@
     color: #f5f5f7;
     white-space: pre-wrap;
   }
+  /* Only the dialog, unwrapped so its menu keeps its shape; it pans sideways
+     and, past a third of the screen, scrolls with its last lines in view. */
   pre {
     margin: 0;
     background: #0d0d0d;
     border: 0.5px solid #2c2c2e;
     border-radius: 12px;
-    padding: 12px;
+    padding: 10px;
     font-family: "JetBrains Mono", monospace;
-    font-size: 11.5px;
-    line-height: 1.55;
-    color: #c7c7cc;
-    white-space: pre-wrap;
-    word-break: break-word;
+    font-size: 11px;
+    line-height: 1.45;
+    color: #d1d1d6;
+    white-space: pre;
+    overflow: auto;
+    max-height: 34dvh;
+    display: flex;
+    flex-direction: column-reverse;
+  }
+  .term-open {
+    min-height: 48px;
+    border-radius: 14px;
+    border: 0;
+    background: #2c2c2e;
+    color: #f5f5f7;
+    font-family: Inter, sans-serif;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .term-link {
+    align-self: center;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 0;
+    background: transparent;
+    color: #e6fb04;
+    font-family: Inter, sans-serif;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
   }
   .error {
     margin: 0;

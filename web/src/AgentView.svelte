@@ -29,6 +29,7 @@
   import LastMessage from "./LastMessage.svelte";
   import { splitQuestion } from "./lib/message";
   import QuickKeys from "./QuickKeys.svelte";
+  import Terminal from "./Terminal.svelte";
 
   let {
     paneId,
@@ -116,6 +117,16 @@
     if (detail.last_message) return { text: detail.last_message, whole: true };
     return detail.now ? { text: detail.now, whole: false } : null;
   });
+  // "Show the whole message" stays open across updates; a new turn (the agent
+  // working again) or another agent starts clamped.
+  let messageOpen = $state(false);
+  $effect(() => {
+    if (status === "working") messageOpen = false;
+  });
+  $effect(() => {
+    paneId;
+    messageOpen = false;
+  });
   // Start fresh: a finished or idle transcript agent, controllers only.
   const canClear = $derived(!reader && !terminalSource && (status === "done" || status === "idle"));
   let confirmClear = $state(false);
@@ -188,11 +199,16 @@
     const steps = detail?.steps ?? [];
     return (allSteps ? steps : steps.slice(-STEPS_SHOWN)).slice().reverse();
   });
-  // The full-screen terminal, opened from the "…" menu. A question closes it, so
-  // the answer sheet is never under it.
+  // The full-screen terminal, opened from the "…" menu or the answer sheet.
+  // Opened over a sheet that has buttons, it stays until Done: the person chose
+  // the terminal over them (and a question's id can change while the prompt on
+  // screen doesn't). Opened without one, it closes when a question with buttons
+  // comes, so that sheet is never left under it; one it can't read doesn't.
   let terminalOpen = $state(false);
+  let terminalOverButtons = $state(false);
+  let terminalError = $state<string | null>(null);
   $effect(() => {
-    if (shown) terminalOpen = false;
+    if (terminalOpen && !terminalOverButtons && shown && shown.kind !== "unknown") terminalOpen = false;
   });
 
   // Tell the server whether the terminal is on screen, so it polls the screen only then
@@ -345,7 +361,25 @@
 
   function openTerminal() {
     menuOpen = false;
+    terminalOverButtons = !!shown && shown.kind !== "unknown";
+    terminalError = null;
     terminalOpen = true;
+  }
+
+  async function terminalKey(key: string) {
+    const r = await request({ type: "keys", pane_id: paneId, keys: [key] });
+    terminalError = r.ok ? null : errorText(r.error);
+  }
+
+  // Typed text goes as text, then Enter, so a shell or a TUI field gets it whole.
+  async function terminalText(text: string): Promise<boolean> {
+    const r = await request({ type: "text", pane_id: paneId, text });
+    if (!r.ok) {
+      terminalError = errorText(r.error);
+      return false;
+    }
+    await terminalKey("enter");
+    return terminalError === null;
   }
 </script>
 
@@ -468,11 +502,11 @@
             {#if cardText.whole && asking && !terminalSource}
               {@const parts = splitQuestion(cardText.text)}
               {#if parts.body}
-                <LastMessage text={parts.body} plain={false} />
+                <LastMessage text={parts.body} plain={false} bind:expanded={messageOpen} />
               {/if}
               <div class="question"><LastMessage text={parts.question} plain={false} clamp={false} /></div>
             {:else if cardText.whole}
-              <LastMessage text={cardText.text} plain={terminalSource} />
+              <LastMessage text={cardText.text} plain={terminalSource} bind:expanded={messageOpen} />
             {:else}
               <p>{cardText.text}</p>
             {/if}
@@ -609,6 +643,7 @@
         onkey={sendKeysFromSheet}
         onstay={stay}
         onnext={next}
+        onterminal={openTerminal}
         hasNext={nextWaiting(agents, paneId) !== null}
       />
     {/key}
@@ -673,13 +708,15 @@
   {/if}
 
   {#if terminalOpen}
-    <section class="term" aria-label="Terminal">
-      <div class="term-bar">
-        <span class="term-title">Terminal<span class="hint">exactly as on the desktop</span></span>
-        <button type="button" class="done-btn" onclick={() => (terminalOpen = false)} {@attach (node) => node.focus()}>Done</button>
-      </div>
-      <pre>{output ?? "Waiting for the screen…"}</pre>
-    </section>
+    <Terminal
+      text={output}
+      {reader}
+      canType={status !== "blocked"}
+      onkey={terminalKey}
+      ontext={terminalText}
+      ondone={() => (terminalOpen = false)}
+      error={terminalError}
+    />
   {/if}
 </div>
 
@@ -1195,65 +1232,6 @@
     font-family: Inter, sans-serif;
     font-size: 16px;
     cursor: pointer;
-  }
-  .term {
-    position: absolute;
-    inset: 0;
-    z-index: 5;
-    background: #000;
-    display: flex;
-    flex-direction: column;
-    padding: 8px 12px calc(12px + env(safe-area-inset-bottom, 0px));
-    box-sizing: border-box;
-    gap: 8px;
-  }
-  .term-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding-left: 4px;
-  }
-  .term-title {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    min-width: 0;
-    font-size: 17px;
-    font-weight: 600;
-  }
-  .term-title .hint {
-    font-weight: 400;
-  }
-  .done-btn {
-    min-height: 44px;
-    padding: 0 8px;
-    border: 0;
-    background: transparent;
-    color: #e6fb04;
-    font-family: Inter, sans-serif;
-    font-size: 16px;
-    font-weight: 600;
-    cursor: pointer;
-    flex: 0 0 auto;
-  }
-  .term pre {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-  }
-  pre {
-    margin: 0;
-    background: #0d0d0d;
-    border: 0.5px solid #2c2c2e;
-    border-radius: 12px;
-    padding: 12px;
-    font-family: "JetBrains Mono", monospace;
-    font-size: 11.5px;
-    line-height: 1.55;
-    color: #c7c7cc;
-    white-space: pre-wrap;
-    word-break: break-word;
   }
   footer {
     /* The safe-area inset is 0 off-phone, so this is the mockup's 22px there. */

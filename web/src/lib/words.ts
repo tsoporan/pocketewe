@@ -209,13 +209,32 @@ export function removeErrorText(error: RequestError): string {
 }
 
 /** herdr's logical key names behind the "…" menu and the unknown sheet. */
-export const QUICK_KEYS: { key: string; label: string; name: string }[] = [
-  { key: "enter", label: "Enter", name: "Enter" },
-  { key: "esc", label: "Esc", name: "Escape" },
-  { key: "ctrl+c", label: "Ctrl-C", name: "Control C" },
-  { key: "up", label: "↑", name: "Up arrow" },
-  { key: "down", label: "↓", name: "Down arrow" },
-  ...["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => ({ key: d, label: d, name: d })),
+/** A key the key bar sends: herdr's key name, what the button shows, and its accessible name. */
+export type QuickKey = { key: string; label: string; name: string };
+
+/**
+ * The key bar, row by row: moving around and leaving a dialog, then the
+ * keys that answer one, then the digits most menus number their options
+ * with. Each key name is one the server allows (internal/herdr's validKeys).
+ */
+export const KEY_ROWS: QuickKey[][] = [
+  [
+    { key: "esc", label: "Esc", name: "Escape" },
+    { key: "tab", label: "Tab", name: "Tab" },
+    { key: "left", label: "←", name: "Left arrow" },
+    { key: "up", label: "↑", name: "Up arrow" },
+    { key: "down", label: "↓", name: "Down arrow" },
+    { key: "right", label: "→", name: "Right arrow" },
+  ],
+  [
+    { key: "enter", label: "Enter", name: "Enter" },
+    { key: "space", label: "Space", name: "Space" },
+    { key: "backspace", label: "⌫", name: "Backspace" },
+    { key: "ctrl+c", label: "Ctrl-C", name: "Control C" },
+    { key: "y", label: "y", name: "y" },
+    { key: "n", label: "n", name: "n" },
+  ],
+  ["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => ({ key: d, label: d, name: d })),
 ];
 
 /** The answer to "Send a test push", in plain words. */
