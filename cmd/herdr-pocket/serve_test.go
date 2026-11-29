@@ -442,6 +442,7 @@ func TestServeModeFlags(t *testing.T) {
 		{"--dev-addr", "127.0.0.1:8391"},
 		{"--dev", "--allow", "friend@example.com"},
 		{"--dev", "--reader", "friend@example.com"},
+		{"--dev", "--read-only", "--name-tabs"},
 	} {
 		if _, err := run(t, args...); !errors.Is(err, errUsage) {
 			t.Errorf("%v = %v, want a usage error", args, err)

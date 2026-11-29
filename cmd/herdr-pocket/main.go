@@ -50,6 +50,7 @@ import (
 	"github.com/tsoporan/herdr-pocket/internal/queue"
 	"github.com/tsoporan/herdr-pocket/internal/server"
 	"github.com/tsoporan/herdr-pocket/internal/start"
+	"github.com/tsoporan/herdr-pocket/internal/tabs"
 	"github.com/tsoporan/herdr-pocket/internal/tailnet"
 	"github.com/tsoporan/herdr-pocket/internal/transcript"
 	"github.com/tsoporan/herdr-pocket/web"
@@ -143,6 +144,7 @@ func serve(ctx context.Context, args []string) error {
 	})
 	tailscaleLogs := fs.Bool("tailscale-logs", false, "upload the node's own debug logs to log.tailscale.com, as a normal Tailscale client does (off by default)")
 	readOnly := fs.Bool("read-only", false, "refuse every input from the app; only read herdr")
+	nameTabs := fs.Bool("name-tabs", false, "name each herdr tab after its agent's session title, while the tab still has a default name (off by default; not with --read-only)")
 	kindsFlag := fs.String("kinds", "claude,codex", "the agent kinds the app may start, comma-separated, from herdr's list")
 	stateDir := fs.String("state-dir", tailnet.DefaultStateDir(), "directory for the tailnet node, status, audit log, push and work queue (with --dev: $XDG_RUNTIME_DIR/herdr-pocket-dev-state, and a work queue per herdr socket)")
 	devRole := fs.String("dev-role", "controller", "with --dev, the fake viewer's role: controller or reader")
@@ -187,9 +189,12 @@ func serve(ctx context.Context, args []string) error {
 	// (SPEC). Tests stay hermetic by building transcript.NewReader with
 	// explicit dirs; fixture session ids never match a real transcript.
 	claudeDirs = transcript.DefaultConfigDirs(claudeDirs...)
+	if *nameTabs && *readOnly {
+		return fmt.Errorf("%w: --name-tabs renames tabs, and --read-only refuses all input", errUsage)
+	}
 	if !*dev {
 		return serveTailnet(ctx, tailnetOptions{
-			stateDir: *stateDir, hostname: *hostname, socket: *socket, claudeDirs: claudeDirs, agyHome: *agyHome,
+			stateDir: *stateDir, hostname: *hostname, socket: *socket, claudeDirs: claudeDirs, agyHome: *agyHome, nameTabs: *nameTabs,
 			readOnly: *readOnly, allow: allow, readers: readers, tailscaleLogs: *tailscaleLogs, kinds: kinds,
 		})
 	}
@@ -204,7 +209,7 @@ func serve(ctx context.Context, args []string) error {
 	if *devRole != string(server.Controller) && *devRole != string(server.Reader) {
 		return fmt.Errorf("%w: --dev-role %q: want controller or reader", errUsage, *devRole)
 	}
-	opts := devOptions{agyHome: *agyHome, role: server.Role(*devRole), expiry: devExpiry, stateDir: *stateDir, kinds: kinds}
+	opts := devOptions{agyHome: *agyHome, nameTabs: *nameTabs, role: server.Role(*devRole), expiry: devExpiry, stateDir: *stateDir, kinds: kinds}
 	if !flagSet(fs, "state-dir") {
 		// --dev never touches the real node's state dir.
 		opts.stateDir = devStateDir()
@@ -241,6 +246,7 @@ func parseDays(v string) (time.Duration, error) {
 // devOptions are the --dev-only knobs for exercising the UI.
 type devOptions struct {
 	agyHome  string // --agy-home
+	nameTabs bool   // --name-tabs
 	role     server.Role
 	expiry   *time.Duration // nil: key expiry off
 	stateDir string
@@ -377,6 +383,9 @@ func runDev(ctx context.Context, addr, socketFlag, host string, extraOrigins, cl
 	}
 	if err := h.Start(ctx); err != nil {
 		return fmt.Errorf("herdr at %s: %w", socket, err)
+	}
+	if opts.nameTabs {
+		go tabs.New(client, h.TabTitles, log.Printf).Run(ctx)
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup

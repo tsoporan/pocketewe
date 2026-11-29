@@ -220,3 +220,12 @@ func (c *Client) Tabs(ctx context.Context, workspaceID string) ([]Tab, error) {
 	err := c.Call(ctx, "tab.list", params, &r)
 	return r.Tabs, err
 }
+
+// RenameTab sets a tab's label (tab.rename).
+func (c *Client) RenameTab(ctx context.Context, tabID, label string) error {
+	params := struct {
+		TabID string `json:"tab_id"`
+		Label string `json:"label"`
+	}{tabID, label}
+	return c.Call(ctx, "tab.rename", params, nil)
+}

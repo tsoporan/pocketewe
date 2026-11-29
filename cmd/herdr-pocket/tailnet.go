@@ -17,6 +17,7 @@ import (
 	"github.com/tsoporan/herdr-pocket/internal/hub"
 	"github.com/tsoporan/herdr-pocket/internal/push"
 	"github.com/tsoporan/herdr-pocket/internal/server"
+	"github.com/tsoporan/herdr-pocket/internal/tabs"
 	"github.com/tsoporan/herdr-pocket/internal/tailnet"
 	"github.com/tsoporan/herdr-pocket/internal/transcript"
 	"github.com/tsoporan/herdr-pocket/web"
@@ -29,6 +30,7 @@ type tailnetOptions struct {
 	socket     string // --herdr-socket
 	claudeDirs []string
 	agyHome    string // --agy-home; "" reads no agy sessions
+	nameTabs   bool   // --name-tabs
 	readOnly   bool
 	// allow and readers are --allow and --reader: logins or tags.
 	allow, readers []string
@@ -153,6 +155,9 @@ func runTailnet(ctx context.Context, o tailnetOptions) error {
 	}
 	if err := h.Start(ctx); err != nil {
 		return fmt.Errorf("herdr at %s: %w", socket, err)
+	}
+	if o.nameTabs {
+		go tabs.New(client, h.TabTitles, log.Printf).Run(ctx)
 	}
 	handler, err := server.New(h, web.Dist, cfg)
 	if err != nil {

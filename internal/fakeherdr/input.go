@@ -36,7 +36,7 @@ var screenFS embed.FS
 // a tab.create or agent.start. Refused requests (a bad key, a prompt to a
 // blocked agent, an agent.start with a taken name) are not logged.
 type Input struct {
-	Method string          // agent.prompt, agent.send_keys, pane.send_text, agent.rename, agent.focus, tab.create or agent.start
+	Method string          // agent.prompt, agent.send_keys, pane.send_text, agent.rename, agent.focus, tab.create, tab.rename or agent.start
 	PaneID string          // the resolved pane; tab.create's new root pane
 	Text   string          // prompt and send_text
 	Keys   []string        // send_keys
@@ -162,6 +162,26 @@ var inputMethods = map[string]func(*Server, json.RawMessage) (any, *errorBody){
 	"pane.send_text":  (*Server).sendText,
 	"agent.rename":    (*Server).rename,
 	"agent.focus":     (*Server).agentFocus,
+	"tab.rename":      (*Server).renameTab,
+}
+
+// renameTab sets a fixture tab's label and logs the input.
+func (s *Server) renameTab(raw json.RawMessage) (any, *errorBody) {
+	var p struct {
+		TabID string `json:"tab_id"`
+		Label string `json:"label"`
+	}
+	if e := decode(raw, &p, "tab_id", "label"); e != nil {
+		return nil, e
+	}
+	for i := range s.fx.Tabs {
+		if s.fx.Tabs[i].TabID == p.TabID {
+			s.fx.Tabs[i].Label = p.Label
+			s.logInput(Input{Method: "tab.rename", Label: p.Label, Params: slices.Clone(raw)})
+			return map[string]any{"type": "ok"}, nil
+		}
+	}
+	return nil, &errorBody{Code: "tab_not_found", Message: "no tab " + p.TabID} // a guessed code
 }
 
 // waitingMethods may wait for a while, so they take s.mu themselves and
