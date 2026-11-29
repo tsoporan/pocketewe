@@ -255,24 +255,64 @@ func Parse(text string) Screen {
 		}
 		return s
 	}
-	if i := slices.Index(above, permissionFor); i > 0 && strings.HasPrefix(best[0].Label, "Yes") {
+	if slices.Contains(above, permissionFor) && strings.HasPrefix(best[0].Label, "Yes") {
 		s.Kind = KindPermission
-		// agy: the command is every line between "Requesting permission
-		// for:" and the prompt, top first. A command can hold that line
-		// itself, so with more than one, or with the dialog's top cut off
-		// (maxAbove), the command isn't read: shown in part, it would hide
-		// what Allow runs. The question then has no command, so no push
-		// buttons either, and the app shows its own prompt as the title.
-		if s.Prompt == "Run this command?" && strings.Count(strings.Join(above, "\n"), permissionFor) == 1 && len(above) < maxAbove {
-			s.Tool = toolCommand
-			cmd := slices.Clone(above[1:i])
-			slices.Reverse(cmd)
-			s.Command = strings.Join(cmd, "\n")
+		if s.Prompt == "Run this command?" {
+			if cmd, ok := agyCommand(lines[:bestFirst]); ok {
+				s.Tool, s.Command = toolCommand, cmd
+			}
 		}
 		return s
 	}
 	s.readAsk()
 	return s
+}
+
+// agyCommand reads the command of agy's approval from the screen above its
+// options. The command is what Allow runs, so it is read only when the
+// dialog's frame is unambiguous: exactly one "Command" header over a rule,
+// and exactly one "Requesting permission for:", on the whole screen, in that
+// order; and no rule, box corner or header among the command's lines. A
+// command can print any of those itself, and then a part of it could pass
+// for the whole. Otherwise ok is false: the question gets no command, so
+// no Bash title and no push buttons.
+func agyCommand(lines []string) (cmd string, ok bool) {
+	header, marker, prompt := -1, -1, -1
+	for i, l := range lines {
+		t := strings.TrimSpace(l)
+		switch {
+		case t == toolCommand && i+1 < len(lines) && fullRule(lines[i+1]):
+			if header >= 0 {
+				return "", false
+			}
+			header = i
+		case t == permissionFor:
+			if marker >= 0 {
+				return "", false
+			}
+			marker = i
+		case t == "Run this command?":
+			prompt = i
+		}
+	}
+	if header < 0 || marker < header || prompt < marker {
+		return "", false
+	}
+	var out []string
+	for _, l := range lines[marker+1 : prompt] {
+		t := strings.TrimSpace(l)
+		if t == "" {
+			continue
+		}
+		if t == toolCommand || strings.HasPrefix(t, "╭") || strings.HasPrefix(t, "──") || strings.HasPrefix(t, "━━") {
+			return "", false
+		}
+		out = append(out, t)
+	}
+	if len(out) == 0 {
+		return "", false
+	}
+	return strings.Join(out, "\n"), true
 }
 
 // readAsk reads an AskUserQuestion's tab row, review step and own-answer
