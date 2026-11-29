@@ -78,7 +78,9 @@ type Question struct {
 	Command *string  `json:"command"`
 	LedHere *string  `json:"led_here"`
 	Options []Option `json:"options"`
-	Screen  string   `json:"screen,omitempty"` // only for KindUnknown
+	// Screen is the dialog part of the screen (see DialogTail), only for
+	// KindUnknown: the app shows it above the keys.
+	Screen string `json:"screen,omitempty"`
 	// Steps are an AskUserQuestion's tabs (one for a single question),
 	// without the Submit tab. Review is set on the review step.
 	Steps  []Step       `json:"steps,omitempty"`
@@ -364,7 +366,7 @@ func Build(paneID string, seq uint64, screen string, p Pending) Question {
 	switch s.Kind {
 	case KindUnknown:
 		q.Title = "Waiting for you"
-		q.Screen = screen
+		q.Screen = DialogTail(screen)
 		return q
 	case KindPermission:
 		switch {
@@ -507,6 +509,56 @@ func OwnBox(screen, key string) (text string, ok bool) {
 		}
 	}
 	return "", false
+}
+
+const (
+	// dialogMinLines is how many non-blank lines must sit under a rule for
+	// it to be a dialog's top: a rule inside a dialog (Claude Code draws one
+	// above "Chat about this") has only a line or two under it.
+	dialogMinLines = 6
+	// dialogMaxLines bounds the tail when no rule is found.
+	dialogMaxLines = 24
+)
+
+// DialogTail is the bottom of a screen from the top of the dialog down: the
+// lines under the lowest full rule (a run of ─ or ━) that has at least
+// dialogMinLines non-blank lines under it, else the last dialogMaxLines
+// lines. Trailing spaces and blank lines at the end are dropped. A phone
+// can't show a whole wide screen, and the dialog is what needs answering.
+func DialogTail(screen string) string {
+	lines := strings.Split(screen, "\n")
+	for i := range lines {
+		lines[i] = strings.TrimRight(lines[i], " \t\r")
+	}
+	for len(lines) > 0 && lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
+	}
+	start := max(len(lines)-dialogMaxLines, 0)
+	below := 0
+	for i := len(lines) - 1; i >= 0 && i >= len(lines)-2*dialogMaxLines; i-- {
+		if fullRule(lines[i]) {
+			if below >= dialogMinLines {
+				start = i + 1
+				break
+			}
+			continue
+		}
+		if strings.TrimSpace(lines[i]) != "" {
+			below++
+		}
+	}
+	lines = lines[start:]
+	for len(lines) > 0 && lines[0] == "" {
+		lines = lines[1:]
+	}
+	return strings.Join(lines, "\n")
+}
+
+// fullRule reports whether a line is a horizontal rule at least 20 columns
+// wide, drawn with ─ or ━.
+func fullRule(l string) bool {
+	l = strings.TrimSpace(l)
+	return utf8.RuneCountInString(l) >= 20 && strings.Trim(l, "─━") == ""
 }
 
 // DialogOpen reports whether the bottom of a visible screen shows a dialog

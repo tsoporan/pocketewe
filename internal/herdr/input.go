@@ -111,12 +111,16 @@ func (c *Client) Focus(ctx context.Context, target string) error {
 // validKeys are the logical key names herdr-pocket sends. herdr validates
 // every key before writing and has more names than these, but neither the
 // protocol 22 schema nor `herdr agent send-keys --help` lists them; the help
-// names only esc (escape also accepted). This is the narrow set the app needs
-// (SPEC: Enter, Esc, Ctrl-C, arrows, digits); widen it only from herdr's own
-// list.
+// names only esc (escape also accepted). Each one here was sent to a shell
+// pane on herdr 0.9.5 and came out as the key (delete, home, end, pageup
+// and pagedown were refused). This is the narrow set the app needs: Enter,
+// Esc, Ctrl-C, Tab, Space, Backspace, arrows, digits, and y and n for
+// prompts that take a letter; widen it only from keys herdr accepts.
 var validKeys = map[string]bool{
 	"esc": true, "escape": true, "enter": true, "ctrl+c": true,
+	"tab": true, "space": true, "backspace": true,
 	"up": true, "down": true, "left": true, "right": true,
+	"y": true, "n": true,
 	"0": true, "1": true, "2": true, "3": true, "4": true,
 	"5": true, "6": true, "7": true, "8": true, "9": true,
 }

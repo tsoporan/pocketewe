@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -586,4 +587,30 @@ func readFixture(t *testing.T, path string) string {
 		t.Fatal(err)
 	}
 	return string(b)
+}
+
+// herdr calls an agent done or idle with a dialog still open (Claude Code's
+// own-answer box). The question stays up while the screen shows the dialog,
+// and goes once it closes.
+func TestDialogKeepsQuestionWhileDone(t *testing.T) {
+	e := start(t)
+	c, d := watch(t, e, "w3:p1")
+	if d.Question != nil {
+		t.Fatalf("finished agent with a question: %+v", d.Question)
+	}
+	open, err := os.ReadFile(filepath.Join("..", "answer", "testdata", "ask-own-focused.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.fake.SetScreen("w3:p1", string(open)); err != nil {
+		t.Fatal(err)
+	}
+	d = waitFor(t, c, "detail", func(d hub.Detail) bool { return d.Question != nil })
+	if d.Question.Kind != "ask" || d.Question.Title != "Which fruit?" {
+		t.Errorf("question %+v", d.Question)
+	}
+	if err := e.fake.SetScreen("w3:p1", "All done.\n\n────\n> \n────\n  ? for shortcuts\n"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, c, "detail", func(d hub.Detail) bool { return d.Question == nil })
 }

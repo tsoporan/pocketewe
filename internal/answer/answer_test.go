@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -138,7 +139,7 @@ func TestWorkingScreensAreUnknown(t *testing.T) {
 	for _, name := range []string{"w1-p2.working.txt", "w2-p2.working.txt", "working.txt", "done.txt", "idle.txt"} {
 		screen := fixture(t, name)
 		q := Build("w1:p2", 3, screen, Pending{Cwd: "~/api", Command: "bun test"})
-		if q.Kind != KindUnknown || q.Screen != screen || len(q.Options) != 0 || q.Options == nil || q.Command != nil {
+		if q.Kind != KindUnknown || q.Screen != DialogTail(screen) || len(q.Options) != 0 || q.Options == nil || q.Command != nil {
 			t.Errorf("%s: %s", name, show(q))
 		}
 	}
@@ -331,5 +332,59 @@ func TestOwnBox(t *testing.T) {
 		if text != tc.text || ok != tc.ok {
 			t.Errorf("OwnBox(%s, %s) = %q, %v; want %q, %v", tc.screen, tc.key, text, ok, tc.text, tc.ok)
 		}
+	}
+}
+
+func TestDialogTail(t *testing.T) {
+	// A rule inside the dialog (above "Chat about this") has too little under
+	// it, so the tail starts under the dialog's top rule.
+	got := DialogTail(fixture(t, "testdata/ask-first.txt"))
+	if !strings.HasPrefix(got, "←  ☐ Fruit") || !strings.HasSuffix(got, "Esc to cancel") || strings.Contains(got, "breakfast demo") {
+		t.Errorf("ask-first tail:\n%s", got)
+	}
+
+	// A permission menu drawn by another agent: a short rule under a header,
+	// the menu, a footer; the earlier output above the long rule goes.
+	rule := strings.Repeat("─", 60)
+	screen := strings.Join([]string{
+		"  • Earlier output the phone doesn't need",
+		"",
+		rule,
+		"",
+		"Reason: Deleting a branch needs approval.",
+		"Requesting permission for:",
+		"   git branch -D old-idea",
+		"",
+		"Run this command?   ",
+		"> 1. Yes, run command",
+		"  2. No, cancel",
+		"",
+		"  ↑/↓ Navigate",
+		"",
+		"",
+	}, "\n")
+	want := strings.Join([]string{
+		"Reason: Deleting a branch needs approval.",
+		"Requesting permission for:",
+		"   git branch -D old-idea",
+		"",
+		"Run this command?",
+		"> 1. Yes, run command",
+		"  2. No, cancel",
+		"",
+		"  ↑/↓ Navigate",
+	}, "\n")
+	if got := DialogTail(screen); got != want {
+		t.Errorf("menu tail:\n%s\nwant:\n%s", got, want)
+	}
+
+	// No rule: the last dialogMaxLines lines.
+	var many []string
+	for i := range 40 {
+		many = append(many, "line "+strconv.Itoa(i))
+	}
+	tail := strings.Split(DialogTail(strings.Join(many, "\n")), "\n")
+	if len(tail) != dialogMaxLines || tail[0] != "line 16" || tail[len(tail)-1] != "line 39" {
+		t.Errorf("no-rule tail: %d lines, %q … %q", len(tail), tail[0], tail[len(tail)-1])
 	}
 }

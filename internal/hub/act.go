@@ -36,8 +36,9 @@ func (h *Hub) Blocked(paneID string) bool {
 }
 
 // Question re-reads a blocked agent's screen now and returns its question,
-// built exactly as the detail builds it. It returns nil when the agent is
-// not blocked, and ErrNotFound for an unknown pane.
+// built exactly as the detail builds it. An idle or done agent whose screen
+// still shows a dialog (see answer.DialogOpen) has one too. It returns nil
+// when the agent has none, and ErrNotFound for an unknown pane.
 func (h *Hub) Question(ctx context.Context, paneID string) (*answer.Question, error) {
 	h.mu.Lock()
 	r := h.records[paneID]
@@ -47,13 +48,18 @@ func (h *Hub) Question(ctx context.Context, paneID string) (*answer.Question, er
 	}
 	a, epoch := r.raw, r.epoch
 	h.mu.Unlock()
-	if a.AgentStatus != herdr.StatusBlocked {
+	switch a.AgentStatus {
+	case herdr.StatusBlocked, herdr.StatusIdle, herdr.StatusDone:
+	default:
 		return nil, nil
 	}
 	snap := h.readTranscript(a)
 	res, err := h.client.Read(ctx, paneID, herdr.SourceVisible, 0)
 	if err != nil {
 		return nil, err
+	}
+	if a.AgentStatus != herdr.StatusBlocked && !answer.DialogOpen(res.Text) {
+		return nil, nil
 	}
 	h.mu.Lock()
 	changed := h.records[paneID] != r || r.epoch != epoch

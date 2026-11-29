@@ -250,7 +250,8 @@ func (h *Hub) pollDetail(ctx context.Context, paneID string, pw *paneWatch) {
 		h.mu.Unlock()
 	}
 	var q *answer.Question
-	if a.AgentStatus == herdr.StatusBlocked {
+	switch a.AgentStatus {
+	case herdr.StatusBlocked:
 		var text string
 		var err error
 		if cached != nil {
@@ -264,6 +265,20 @@ func (h *Hub) pollDetail(ctx context.Context, paneID string, pw *paneWatch) {
 		// On a failed first read the question is unknown and empty, so the
 		// app still gets a detail (and the quick keys).
 		q = question(a, epoch, text, snap)
+	case herdr.StatusIdle, herdr.StatusDone:
+		// herdr can call an agent idle or done with a dialog still open
+		// (Claude Code's own-answer box, for one). The question stays up
+		// while the screen shows one, so the sheet doesn't vanish mid-answer.
+		text := ""
+		var err error
+		if cached != nil {
+			text = cached.text
+		} else {
+			text, err = h.readScreen(ctx, paneID, pw, epoch)
+		}
+		if err == nil && answer.DialogOpen(text) {
+			q = question(a, epoch, text, snap)
+		}
 	}
 
 	h.mu.Lock()

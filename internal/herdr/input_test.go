@@ -134,12 +134,12 @@ func TestSendKeysRefusesUnknownKeys(t *testing.T) {
 }
 
 func TestValidKey(t *testing.T) {
-	for _, k := range []string{"esc", "escape", "enter", "ctrl+c", "up", "down", "left", "right", "0", "9"} {
+	for _, k := range []string{"esc", "escape", "enter", "ctrl+c", "tab", "space", "backspace", "up", "down", "left", "right", "y", "n", "0", "9"} {
 		if !herdr.ValidKey(k) {
 			t.Errorf("ValidKey(%q) = false", k)
 		}
 	}
-	for _, k := range []string{"", "Esc", "ESC", "ctrl+C", "a", "10", " 1", "return", "ctrl+c "} {
+	for _, k := range []string{"", "Esc", "ESC", "ctrl+C", "a", "Y", "delete", "home", "10", " 1", "return", "ctrl+c "} {
 		if herdr.ValidKey(k) {
 			t.Errorf("ValidKey(%q) = true", k)
 		}
