@@ -1,0 +1,20 @@
+> Tidy the build folder, then rebuild
+
+○ Thought for 2.1s (The build folder is stale; clearing it first.)
+● Ran 2 commands (ls dist · cat package.json) (ctrl+o to expand)
+
+Command
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+Reason: Removing a folder requires explicit approval.
+Requesting permission for:
+   rm -rf dist && bun run build
+
+Run this command?
+> 1. Yes, run command
+  2. Yes, and always allow in this conversation for commands that start with 'rm -rf dist'
+  3. Yes, and always allow for commands that start with 'rm -rf dist' (Persist to settings.json)
+  4. No, cancel
+
+  ↑/↓ Navigate · tab Amend · ctrl+g edit/expand command
+esc to cancel                                                                               auto · Model · high

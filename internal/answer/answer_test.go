@@ -388,3 +388,27 @@ func TestDialogTail(t *testing.T) {
 		t.Errorf("no-rule tail: %d lines, %q … %q", len(tail), tail[0], tail[len(tail)-1])
 	}
 }
+
+// agy's command approval reads as a permission with the command, the
+// app's plain labels, and the digits it takes.
+func TestAgyPermission(t *testing.T) {
+	q := Build("w1:p1", 4, fixture(t, "testdata/agy-permission.txt"), Pending{Cwd: "~/web"})
+	if q.Kind != KindPermission || q.Title != "Allow this command?" || q.Where != "~/web" {
+		t.Fatalf("question %s", show(q))
+	}
+	if q.Command == nil || *q.Command != "rm -rf dist && bun run build" {
+		t.Errorf("command %v", q.Command)
+	}
+	want := []Option{
+		{Key: "1", Label: "Allow once", Sub: "Runs this command now", Primary: true},
+		{Key: "2", Label: "Allow in this conversation", Sub: "Won’t ask again for rm -rf dist in this conversation"},
+		{Key: "3", Label: "Always allow", Sub: "Won’t ask again for rm -rf dist; saved in its settings"},
+		{Key: "4", Label: "Don’t allow", Sub: "Then tell it what to do instead", NeedsNote: true},
+	}
+	if !reflect.DeepEqual(q.Options, want) {
+		t.Errorf("options\n got %+v\nwant %+v", q.Options, want)
+	}
+	if !DialogOpen(fixture(t, "testdata/agy-permission.txt")) {
+		t.Error("agy's approval doesn't count as an open dialog")
+	}
+}

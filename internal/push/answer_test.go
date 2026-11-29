@@ -3,6 +3,8 @@ package push
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -167,5 +169,14 @@ func TestNotifyKeys(t *testing.T) {
 	}
 	if _, _, ok := NotifyKeys(nil); ok {
 		t.Error("nil passed")
+	}
+	// agy's command approval: Allow once is 1, Don't allow is 4.
+	screen, err := os.ReadFile(filepath.Join("..", "answer", "testdata", "agy-permission.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	agy := answer.Build("w1:p1", 1, string(screen), answer.Pending{})
+	if a, d, ok := NotifyKeys(&agy); !ok || a != "1" || d != "4" {
+		t.Errorf("agy: %q %q %v", a, d, ok)
 	}
 }

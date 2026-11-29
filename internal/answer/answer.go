@@ -21,6 +21,15 @@
 // as KindAsk; pick-several (tick boxes) and previews ("n to add notes") are
 // KindUnknown for now. Anything without a numbered list is KindUnknown too,
 // and the app shows the screen and the quick keys instead.
+//
+// Antigravity CLI (agy) was read in an isolated herdr session on
+// 2026-11-28: a "Command" header over a rule, "Reason: …", "Requesting
+// permission for:" with the command under it, "Run this command?", then
+// "> 1. Yes, run command", "2. Yes, and always allow in this conversation
+// for commands that start with '<prefix>'", "3. Yes, and always allow for
+// commands that start with '<prefix>' (Persist to settings.json)", "4. No,
+// cancel" and an "↑/↓ Navigate · …" footer. A digit answers it at once, as
+// in Claude Code; after "No" it waits for a message.
 package answer
 
 import (
@@ -39,7 +48,7 @@ import (
 type Kind string
 
 const (
-	KindPermission Kind = "permission" // Claude Code's "Do you want to …?" approval
+	KindPermission Kind = "permission" // Claude Code's "Do you want to …?" or agy's "Run this command?" approval
 	KindAsk        Kind = "ask"        // AskUserQuestion, or any other numbered list
 	KindUnknown    Kind = "unknown"    // no answerable list found
 )
@@ -109,7 +118,7 @@ type RawOption struct {
 type Screen struct {
 	Kind    Kind
 	Prompt  string // the line above the options, such as "Do you want to proceed?"
-	Tool    string // the permission box header: "Bash command", "Edit file", …
+	Tool    string // the permission box header: "Bash command", "Edit file", …; toolCommand for agy
 	Command string // for a Bash permission, the command shown in the box
 	Target  string // for an edit permission, the file named in the prompt
 	// Dialog is the dialog's non-blank lines above the options, top first:
@@ -129,6 +138,8 @@ var (
 	checkbox   = regexp.MustCompile(`^\[[ xX✔✓]\]`)
 	editTarget = regexp.MustCompile(`^Do you want to (?:make this edit to|create|overwrite) (.+?)\?$`)
 	alwaysFor  = regexp.MustCompile(`^Yes, and don['’]t ask again for:? (.+?)(?: commands in .+)?$`)
+	// startsWith is the prefix in agy's "always allow" labels.
+	startsWith = regexp.MustCompile(`commands that start with ['‘](.+?)['’]`)
 	// tabRow is an AskUserQuestion's tab row; tabItem is one tab in it.
 	tabRow  = regexp.MustCompile(`^(?:←\s+)?[☐☒]\s+\S`)
 	tabItem = regexp.MustCompile(`([☐☒✔])\s+(.+?)(?:\s{2,}|\s*→|$)`)
@@ -136,6 +147,14 @@ var (
 
 // ownRow is the label of AskUserQuestion's own-answer row in single choice.
 const ownRow = "Type something."
+
+const (
+	// permissionFor is the line above the command in agy's approval.
+	permissionFor = "Requesting permission for:"
+	// toolCommand is the Tool of agy's command approval: like a Bash
+	// permission, it runs the command shown.
+	toolCommand = "Command"
+)
 
 // clean drops box borders and trailing space, keeping indentation outside
 // a box.
@@ -233,6 +252,18 @@ func Parse(text string) Screen {
 		s.readBox(above)
 		if m := editTarget.FindStringSubmatch(s.Prompt); m != nil {
 			s.Target = m[1]
+		}
+		return s
+	}
+	if i := slices.Index(above, permissionFor); i > 0 && strings.HasPrefix(best[0].Label, "Yes") {
+		// agy: the command is every line between "Requesting permission
+		// for:" and the prompt, top first.
+		s.Kind = KindPermission
+		if s.Prompt == "Run this command?" {
+			s.Tool = toolCommand
+			cmd := slices.Clone(above[1:i])
+			slices.Reverse(cmd)
+			s.Command = strings.Join(cmd, "\n")
 		}
 		return s
 	}
@@ -358,7 +389,7 @@ func Build(paneID string, seq uint64, screen string, p Pending) Question {
 	if led := cmp.Or(p.LedHere, p.Description); led != "" {
 		q.LedHere = &led
 	}
-	bash := s.Kind == KindPermission && (s.Tool == "Bash command" || p.Command != "")
+	bash := s.Kind == KindPermission && (s.Tool == "Bash command" || s.Tool == toolCommand || p.Command != "")
 	if cmd := cmp.Or(p.Command, s.Command); bash && cmd != "" {
 		q.Command = &cmd
 	}
@@ -421,7 +452,7 @@ func plainReview(o *Option) {
 func plainPermission(o *Option, bash, edit bool) {
 	label := o.Label
 	switch {
-	case label == "Yes":
+	case label == "Yes" || label == "Yes, run command":
 		o.Label = "Allow once"
 		switch {
 		case bash:
@@ -437,6 +468,18 @@ func plainPermission(o *Option, bash, edit bool) {
 			o.Sub = "Won’t ask again for " + strings.TrimRight(strings.TrimSuffix(m[1], "*"), " :") + " in this project"
 		} else {
 			o.Sub = "Won’t ask again for this in this project"
+		}
+	case strings.HasPrefix(label, "Yes, and always allow in this conversation"):
+		o.Label = "Allow in this conversation"
+		o.Sub = "Won’t ask again until the conversation ends"
+		if m := startsWith.FindStringSubmatch(label); m != nil {
+			o.Sub = "Won’t ask again for " + m[1] + " in this conversation"
+		}
+	case strings.HasPrefix(label, "Yes, and always allow"):
+		o.Label = "Always allow"
+		o.Sub = "Won’t ask again; saved in its settings"
+		if m := startsWith.FindStringSubmatch(label); m != nil {
+			o.Sub = "Won’t ask again for " + m[1] + "; saved in its settings"
 		}
 	case strings.HasPrefix(label, "Yes, allow all edits"):
 		o.Label = "Allow all edits"
@@ -477,7 +520,11 @@ func ID(paneID string, seq uint64, s Screen) string {
 // The review step after the last of several questions has no footer: it
 // ends with "❯ 1. Submit answers" and "2. Cancel", under "Review your
 // answers", so those count too.
-var dialogFooters = []string{"Esc to cancel", "Enter to select", "Enter to confirm", "Submit answers", "Review your answers"}
+//
+// agy draws "↑/↓ Navigate · …" under its menus (an approval, the folder
+// trust check, its settings), and "esc to cancel" also while it works, so
+// only the first counts.
+var dialogFooters = []string{"Esc to cancel", "Enter to select", "Enter to confirm", "Submit answers", "Review your answers", "↑/↓ Navigate"}
 
 // OwnBox reports whether the screen shows the own-answer row of option key
 // focused for typing (a footer reading "-- INSERT --"), and what it holds:
