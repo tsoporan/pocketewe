@@ -120,14 +120,14 @@
     if (detail.last_message) return { text: detail.last_message, whole: true };
     return detail.now ? { text: detail.now, whole: false } : null;
   });
-  // "Show the whole message" stays open across updates; a new turn (the agent
-  // working again) or another agent starts clamped.
+  // "Show the whole message" stays open until a new prompt: one sent from here,
+  // or one the transcript shows (typed at the desk). The agent working again on
+  // its own (a background task waking it) doesn't close it; another agent does.
   let messageOpen = $state(false);
-  $effect(() => {
-    if (status === "working") messageOpen = false;
-  });
+  const lastPrompt = $derived(detail?.steps.filter((s) => s.kind === "you").at(-1)?.text ?? null);
   $effect(() => {
     paneId;
+    lastPrompt;
     messageOpen = false;
   });
   // Start fresh: a finished or idle transcript agent, controllers only.
@@ -259,6 +259,7 @@
   // Sends text, or lines it up; restore puts a failed message back in the field.
   async function deliver(text: string, lineUp: boolean, restore: boolean): Promise<boolean> {
     composerError = null;
+    if (!lineUp) messageOpen = false;
     const body: RequestBody = lineUp
       ? { type: "queue.add", target: { pane_id: paneId }, text }
       : { type: "prompt", pane_id: paneId, text };
