@@ -48,8 +48,10 @@ type Detail struct {
 	// Options the choices it offers, for reply buttons (see
 	// transcript.ReadAsk). Never for the screen: its last lines are mostly
 	// the program's own chrome.
+	// AskText is the message's end from where the ask starts, to show whole.
 	Asks    bool     `json:"asks"`
 	Options []string `json:"options"`
+	AskText string   `json:"ask_text"`
 }
 
 // Output is a watched pane's visible screen, sent when it changes.
@@ -91,7 +93,7 @@ func buildDetail(a herdr.Agent, since time.Time, snap *transcript.Snapshot, q *a
 	d.Now = snap.Now
 	if m := snap.LastMessage; m != "" {
 		d.LastMessage = &m
-		d.Asks = snap.LastAsks
+		d.Asks, d.AskText = snap.LastAsks, snap.LastAskText
 		if snap.LastOptions != nil {
 			d.Options = snap.LastOptions
 		}

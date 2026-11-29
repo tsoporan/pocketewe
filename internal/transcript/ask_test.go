@@ -2,7 +2,9 @@ package transcript
 
 import (
 	"slices"
+	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestReadAsk(t *testing.T) {
@@ -71,3 +73,30 @@ const longPara = "The migration adds a column with a default, backfills it in ba
 	"Each batch commits on its own, which means a failure halfway leaves the earlier rows done and the " +
 	"rest untouched; running it again picks up where it stopped. The batch size came from the staging " +
 	"copy, where a thousand rows took under a second, and the whole backfill finished in about four minutes."
+
+// The ask's text runs from where it starts, past a status line under it,
+// and takes in the list of choices it introduces.
+func TestReadAskText(t *testing.T) {
+	a := ReadAsk("Done.\n\nWant me to open the PR?\n\nThe preview is still up.")
+	if a.Text != "Want me to open the PR?\n\nThe preview is still up." {
+		t.Errorf("text %q", a.Text)
+	}
+	a = ReadAsk("Report.\n\nWhich one?\n\n1. **API**\n2. **Web**")
+	if a.Text != "Which one?\n\n1. **API**\n2. **Web**" || len(a.Options) != 2 {
+		t.Errorf("ask %+v", a)
+	}
+	a = ReadAsk("Report.\n\n- **Tea** — green\n- **Coffee** — black\n\nWhich do you want?")
+	if a.Text != "- **Tea** — green\n- **Coffee** — black\n\nWhich do you want?" {
+		t.Errorf("text %q", a.Text)
+	}
+}
+
+// A cut message keeps its whole ask, not only the last paragraph.
+func TestBoundMessageKeepsTheAsk(t *testing.T) {
+	text := strings.Repeat("Report line.\n", 1000) + "\nWant me to merge it?\n\nCI is still running."
+	a := ReadAsk(text)
+	got := boundMessage(text, a.Text)
+	if !strings.HasSuffix(got, "\n…\n\nWant me to merge it?\n\nCI is still running.") || utf8.RuneCountInString(got) > MaxMessage {
+		t.Errorf("bounded tail %q", got[max(len(got)-80, 0):])
+	}
+}

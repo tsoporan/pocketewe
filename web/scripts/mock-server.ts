@@ -163,6 +163,7 @@ function detail(pane_id: string, d: Partial<Detail>): void {
     last_message: null,
     asks: false,
     options: [],
+    ask_text: "",
     steps: [],
     context_pct: null,
     pr: null,

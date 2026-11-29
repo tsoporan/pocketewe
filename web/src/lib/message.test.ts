@@ -131,3 +131,13 @@ describe("splitQuestion", () => {
     expect(splitQuestion("  Ship it?  ")).toEqual({ body: "", question: "Ship it?" });
   });
 });
+
+test("splitQuestion takes the server's ask text when the message ends with it", () => {
+  const text = "Done.\n\nWant me to push?\n\nCI is still running.";
+  expect(splitQuestion(text, "Want me to push?\n\nCI is still running.")).toEqual({
+    body: "Done.",
+    question: "Want me to push?\n\nCI is still running.",
+  });
+  // An ask text the message doesn't end with falls back to the last paragraph.
+  expect(splitQuestion(text, "Something else?")).toEqual({ body: "Done.\n\nWant me to push?", question: "CI is still running." });
+});

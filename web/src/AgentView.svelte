@@ -84,8 +84,10 @@
   // between; stepping covers that gap, for at most STEP_WAIT.
   let stepping = $state<Question | null>(null);
   const STEP_WAIT = 8000;
+  // The own-answer box, focused on the way to the next step, reads as a question
+  // the sheet can't answer; the busy step stays up through it.
   $effect(() => {
-    if (stepping && question && question.id !== stepping.id) stepping = null;
+    if (stepping && question && question.id !== stepping.id && question.kind !== "unknown") stepping = null;
   });
   $effect(() => {
     if (!stepping) return;
@@ -95,8 +97,8 @@
 
   const shown = $derived(
     sent?.question ??
-      (question && question.id !== dismissed && question.id !== stepping?.id ? question : null) ??
-      stepping,
+      (stepping && (!question || question.id === stepping.id || question.kind === "unknown") ? stepping : null) ??
+      (question && question.id !== dismissed ? question : null),
   );
   const position = $derived(waitingPosition(agents, paneId));
   const shownPosition = $derived(sent ? sent.position : position);
@@ -494,7 +496,7 @@
           <section aria-label={label} class="card top">
             <span class="label">{label}</span>
             {#if cardText.whole && asking && !terminalSource}
-              {@const parts = splitQuestion(cardText.text)}
+              {@const parts = splitQuestion(cardText.text, detail.ask_text)}
               {#if parts.body}
                 <LastMessage text={parts.body} plain={false} bind:expanded={messageOpen} />
               {/if}

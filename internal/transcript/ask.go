@@ -8,10 +8,13 @@ import (
 )
 
 // Ask is what the end of an agent's message asks of the person: whether it
-// asks at all, and the choices it offers, as written, in order.
+// asks at all, the choices it offers, as written, in order, and Text, the
+// message's end from where the ask starts (its list of choices included),
+// so it can be shown whole.
 type Ask struct {
 	Asks    bool
 	Options []string
+	Text    string
 }
 
 const (
@@ -61,30 +64,31 @@ var (
 
 // ReadAsk reads what a message's end asks. It asks when one of its last
 // paragraphs has a sentence ending in "?" (outside code) or an ask phrase
-// such as "Want me to", "Let me know" or "needs your OK". Its options are a
+// such as "Want me to", "Let me know" or "needs your OK". Its options are
 // the two sides of an "A or B?" question, else a short numbered, lettered
 // or bulleted list among those paragraphs that the ask introduces.
 func ReadAsk(text string) Ask {
 	tail := askTail(text)
-	if tail == nil {
-		return Ask{}
-	}
-	asks := false
-	for _, p := range tail {
+	from := -1
+	for i, p := range tail {
 		if c := stripCode(p); endsInQuestion(p) || askPhrases.MatchString(c) || offer.MatchString(c) {
-			asks = true
+			from = i
 			break
 		}
 	}
-	if !asks {
+	if from < 0 {
 		return Ask{}
 	}
 	// The question's own "A or B?" beats a list above it: the list is often
 	// the steps or findings the choice is about.
 	a := Ask{Asks: true, Options: inlineOptions(tail)}
 	if a.Options == nil {
-		a.Options = listOptions(tail)
+		var at int
+		if a.Options, at = listOptions(tail); a.Options != nil {
+			from = min(from, at)
+		}
 	}
+	a.Text = strings.Join(tail[from:], "\n\n")
 	return a
 }
 
@@ -145,11 +149,14 @@ func stripCode(s string) string {
 // ask introduces or follows: the line just before it, or just after it,
 // ends in "?" or ":" and names a choice ("which", "or", "options", "should
 // I", …). A list of findings above a question isn't offered as choices.
-func listOptions(tail []string) []string {
+func listOptions(tail []string) (options []string, para int) {
 	var lines []string
-	for _, p := range tail {
-		lines = append(lines, strings.Split(p, "\n")...)
-		lines = append(lines, "")
+	var paraOf []int // the tail paragraph of each line
+	for i, p := range tail {
+		for _, l := range strings.Split(p, "\n") {
+			lines, paraOf = append(lines, l), append(paraOf, i)
+		}
+		lines, paraOf = append(lines, ""), append(paraOf, i)
 	}
 	cue := func(l string) bool {
 		l = strings.TrimSpace(stripCode(l))
@@ -173,29 +180,33 @@ func listOptions(tail []string) []string {
 			}
 			run = append(run, optionLabel(m[3]))
 		}
-		if len(run) >= 2 && len(run) <= maxOptions && (cue(neighbour(lines, i, -1)) || cue(neighbour(lines, j-1, +1))) {
-			best = run
+		if len(run) >= 2 && len(run) <= maxOptions {
+			if b := neighbourAt(lines, i, -1); b >= 0 && cue(lines[b]) {
+				best, para = run, paraOf[b]
+			} else if a := neighbourAt(lines, j-1, +1); a >= 0 && cue(lines[a]) {
+				best, para = run, paraOf[i]
+			}
 		}
 		i = j
 	}
 	// A label cut short (see trimLabel) was a sentence, not a choice.
 	for _, o := range best {
 		if o == "" || strings.HasSuffix(o, "…") {
-			return nil
+			return nil, 0
 		}
 	}
-	return best
+	return best, para
 }
 
-// neighbour is the nearest non-blank line before (dir -1) or after (+1)
-// line i, or "".
-func neighbour(lines []string, i, dir int) string {
+// neighbourAt is the index of the nearest non-blank line before (dir -1)
+// or after (+1) line i, or -1.
+func neighbourAt(lines []string, i, dir int) int {
 	for j := i + dir; j >= 0 && j < len(lines); j += dir {
 		if strings.TrimSpace(lines[j]) != "" {
-			return lines[j]
+			return j
 		}
 	}
-	return ""
+	return -1
 }
 
 // optionLabel shortens a list item to its label: a **bold** lead, else the

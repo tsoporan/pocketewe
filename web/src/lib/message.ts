@@ -92,12 +92,17 @@ function sameStyle(a: Style, b: Style): boolean {
 
 /**
  * Splits an asking message into its body and the question it ends with: the
- * last paragraph (after the last blank line), else the last line. The
- * question is shown in full above the reply buttons, so the buttons never
- * answer text that is clamped out of view.
+ * server's ask text (from where the ask starts) when the message ends with
+ * it, else the last paragraph (after the last blank line), else the last
+ * line. The question is shown in full above the reply buttons, so the
+ * buttons never answer text that is clamped out of view.
  */
-export function splitQuestion(text: string): { body: string; question: string } {
+export function splitQuestion(text: string, ask = ""): { body: string; question: string } {
   const t = text.trim();
+  // The server's ask text: from where the ask starts, which may be a list or
+  // a paragraph or two above a status line.
+  const a = ask.trim();
+  if (a && t.endsWith(a)) return { body: t.slice(0, t.length - a.length).trim(), question: a };
   const para = t.lastIndexOf("\n\n");
   const cut = para >= 0 ? para : t.lastIndexOf("\n");
   if (cut < 0) return { body: "", question: t };

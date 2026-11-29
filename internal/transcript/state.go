@@ -64,9 +64,11 @@ type Snapshot struct {
 	// trimmed and bounded by BoundMessage; "" until the turn says something.
 	LastMessage string
 	// LastAsks is whether that text, before the bound, ends by asking
-	// something, and LastOptions the choices it offers (see ReadAsk).
+	// something, LastOptions the choices it offers, and LastAskText its end
+	// from where the ask starts (see ReadAsk).
 	LastAsks    bool
 	LastOptions []string
+	LastAskText string
 
 	TurnStart     time.Time // the last prompt the person typed
 	LastAssistant time.Time // the last assistant record
@@ -143,7 +145,8 @@ func (s *state) apply(r record) {
 					s.now, s.turnText = t, t
 				}
 				if t := strings.TrimSpace(b.Text); t != "" {
-					s.lastMsg, s.lastAsk = BoundMessage(t), ReadAsk(t)
+					s.lastAsk = ReadAsk(t)
+					s.lastMsg = boundMessage(t, s.lastAsk.Text)
 				}
 			case "tool_use":
 				if b.ID == "" || b.Name == "" {
@@ -207,6 +210,7 @@ func (s *state) snapshot() Snapshot {
 		LastMessage:   s.lastMsg,
 		LastAsks:      s.lastAsk.Asks,
 		LastOptions:   slices.Clone(s.lastAsk.Options),
+		LastAskText:   s.lastAsk.Text,
 		Steps:         make([]Step, len(s.steps)),
 		Cwd:           s.cwd,
 		TurnStart:     s.turnStart,
@@ -268,14 +272,21 @@ const maxTail = 1000
 // start, cut at its last line break that fits (or mid-line when there is
 // none), a "…" line, and the final paragraph, where an agent puts its
 // question. A final paragraph over maxTail characters keeps only its end.
-func BoundMessage(text string) string {
+func BoundMessage(text string) string { return boundMessage(text, "") }
+
+// boundMessage is BoundMessage keeping ask, the text's end from where its
+// ask starts (Ask.Text), in place of the final paragraph, when text ends
+// with it: an ask can run over several paragraphs.
+func boundMessage(text, ask string) string {
 	r := []rune(text)
 	if len(r) <= MaxMessage {
 		return text
 	}
 	body := strings.TrimRight(text, " \t\n")
 	tail := body
-	if i := strings.LastIndex(body, "\n\n"); i >= 0 {
+	if ask != "" && strings.HasSuffix(body, ask) {
+		tail = ask
+	} else if i := strings.LastIndex(body, "\n\n"); i >= 0 {
 		tail = body[i:]
 	} else if i := strings.LastIndexByte(body, '\n'); i >= 0 {
 		tail = body[i:]

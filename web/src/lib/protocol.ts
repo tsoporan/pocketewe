@@ -260,6 +260,8 @@ export interface Detail {
   asks: boolean;
   /** The choices that ask offers, as written; empty when it offers none. */
   options: string[];
+  /** The message's end from where its ask starts, to show whole; "" when it doesn't ask. */
+  ask_text: string;
   steps: Step[];
   context_pct: number | null;
   pr: string | null;
