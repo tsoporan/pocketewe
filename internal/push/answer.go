@@ -44,7 +44,7 @@ type answerKeys struct {
 // for a Bash command whose option 1 is "Allow once". Anything else, such as
 // AskUserQuestion or an edit, is answered in the app.
 func NotifyKeys(q *answer.Question) (allow, deny string, ok bool) {
-	if q == nil || q.Kind != answer.KindPermission || q.Command == nil || *q.Command == "" {
+	if q == nil || q.Kind != answer.KindPermission || q.Command == nil || *q.Command == "" || q.ScreenOnly {
 		return "", "", false
 	}
 	key := func(label string) string {

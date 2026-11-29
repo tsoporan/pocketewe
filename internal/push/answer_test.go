@@ -170,13 +170,19 @@ func TestNotifyKeys(t *testing.T) {
 	if _, _, ok := NotifyKeys(nil); ok {
 		t.Error("nil passed")
 	}
-	// agy's command approval: Allow once is 1, Don't allow is 4.
+	// agy's command approval: its command is only the screen's word, in a
+	// layout a command can imitate, so no buttons; with the command from
+	// its session (Pending), Allow once is 1 and Don't allow is 4.
 	screen, err := os.ReadFile(filepath.Join("..", "answer", "testdata", "agy-permission.txt"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	agy := answer.Build("w1:p1", 1, string(screen), answer.Pending{})
+	if _, _, ok := NotifyKeys(&agy); ok || agy.Command == nil {
+		t.Errorf("agy from the screen alone: buttons %v, command %v", ok, agy.Command)
+	}
+	agy = answer.Build("w1:p1", 1, string(screen), answer.Pending{Command: "rm -rf dist && bun run build"})
 	if a, d, ok := NotifyKeys(&agy); !ok || a != "1" || d != "4" {
-		t.Errorf("agy: %q %q %v", a, d, ok)
+		t.Errorf("agy with its session's command: %q %q %v", a, d, ok)
 	}
 }

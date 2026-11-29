@@ -94,6 +94,11 @@ type Question struct {
 	// without the Submit tab. Review is set on the review step.
 	Steps  []Step       `json:"steps,omitempty"`
 	Review []ReviewItem `json:"review,omitempty"`
+	// ScreenOnly is set when the command comes from the screen alone, in a
+	// layout a command can imitate (agy's approval). The app may show it,
+	// but nothing answers it without the app's own sheet in front of the
+	// person: no notification buttons.
+	ScreenOnly bool `json:"-"`
 }
 
 // Pending is what the transcript knows about the call waiting on the user.
@@ -268,14 +273,18 @@ func Parse(text string) Screen {
 	return s
 }
 
+// maxCommandLines bounds the agy command read from the screen.
+const maxCommandLines = 12
+
 // agyCommand reads the command of agy's approval from the screen above its
 // options. The command is what Allow runs, so it is read only when the
 // dialog's frame is unambiguous: exactly one "Command" header over a rule,
 // and exactly one "Requesting permission for:", on the whole screen, in that
 // order; and no rule, box corner or header among the command's lines. A
 // command can print any of those itself, and then a part of it could pass
-// for the whole. Otherwise ok is false: the question gets no command, so
-// no Bash title and no push buttons.
+// for the whole. Otherwise ok is false: the question gets no command and
+// no Bash title. Even read, it is only the screen's word for the command,
+// so the question is marked ScreenOnly and gets no push buttons.
 func agyCommand(lines []string) (cmd string, ok bool) {
 	header, marker, prompt := -1, -1, -1
 	for i, l := range lines {
@@ -295,7 +304,11 @@ func agyCommand(lines []string) (cmd string, ok bool) {
 			prompt = i
 		}
 	}
-	if header < 0 || marker < header || prompt < marker {
+	// The frame must start below the screen's top line and fit in
+	// maxAbove lines, with a command of at most maxCommandLines: a command
+	// taller than the screen could push agy's own frame off the top and
+	// print one of its own below.
+	if header < 1 || marker < header || prompt < marker || prompt-header > maxAbove || prompt-marker-1 > maxCommandLines {
 		return "", false
 	}
 	var out []string
@@ -440,6 +453,7 @@ func Build(paneID string, seq uint64, screen string, p Pending) Question {
 	bash := s.Kind == KindPermission && (s.Tool == "Bash command" || s.Tool == toolCommand || p.Command != "")
 	if cmd := cmp.Or(p.Command, s.Command); bash && cmd != "" {
 		q.Command = &cmd
+		q.ScreenOnly = s.Tool == toolCommand && p.Command == ""
 	}
 
 	switch s.Kind {
