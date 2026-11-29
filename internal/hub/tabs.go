@@ -14,9 +14,9 @@ type TabTitle struct {
 }
 
 // TabTitles is one title per tab that has an agent with one: the session's
-// title (Claude Code, agy), else the terminal title the agent sets, without
-// Codex's " | <repo>" suffix. A tab with several agents takes its first
-// pane's.
+// title (Claude Code, agy), else the terminal title Claude Code or Codex
+// sets (a session title, plus " | <repo>" for Codex, which is cut). A tab
+// with several agents takes its first pane's.
 func (h *Hub) TabTitles() []TabTitle {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -38,12 +38,17 @@ func (h *Hub) TabTitles() []TabTitle {
 			title = r.snap.Title
 		}
 		if title == "" {
-			title = a.TerminalTitleStripped
-			if a.Agent == "codex" {
+			switch a.Agent {
+			case "claude":
+				title = a.TerminalTitleStripped
+			case "codex":
+				title = a.TerminalTitleStripped
 				if i := strings.LastIndex(title, " | "); i > 0 {
 					title = title[:i]
 				}
 			}
+			// Other kinds' terminal titles haven't been seen; one that shows
+			// the current step would rename the tab every few seconds.
 		}
 		if title = strings.TrimSpace(title); title == "" {
 			continue

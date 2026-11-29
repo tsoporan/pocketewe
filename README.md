@@ -60,12 +60,12 @@ Something off? `herdr-pocket status` shows the service, the sign-in and the addr
 - **One calm list.** Agents waiting on you come first, then finished, working and idle. Each row says what's happening in plain words: "Wants to run a command", "Asks: staging or dev first?", "Finished · PR #48 is ready".
 - **Answer permission prompts** from Claude Code and Antigravity. You see the exact command and where it runs, with one button per choice that says what it does.
 - **Answer Claude Code's questions.** One step per question, room for your own answer, and a review before anything is sent.
-- **Push notifications** when an agent gets blocked, with the app closed and the phone locked. They hold off while you're at that agent on the desktop. A command permission can be answered right from the notification (Allow once or Don't allow, never Always allow), when the agent's own session confirms the command on screen.
+- **Push notifications** when an agent gets blocked, with the app closed and the phone locked. They hold off while you're at that agent on the desktop. A command permission can be answered right from the notification (Allow once or Don't allow, never Always allow); for Antigravity, only once its session confirms the command on screen.
 - **Read what it said.** The agent's whole last message, at reading size. When it ends by asking for something, with or without a question mark, the ask shows in full with Go ahead and a button per choice it offers; each fills in your reply, to send as is or add to.
 - **Line up the next task.** A message to a busy agent waits on the server and goes out when the agent is done.
 - **Start new agents** in any herdr workspace, with a task to begin on.
 - **The terminal is a tap away**, even in the middle of a question: as on the desktop, unwrapped (or wrapped, your choice), pinned to the bottom, with a key bar and a field to type into it.
-- **Tab names**, if you want them (`--name-tabs`): each herdr tab is named after its agent's session, for every kind of agent, while the tab still has a default name.
+- **Tab names**, if you want them (`--name-tabs`): each herdr tab is named after its agent's session (Claude Code, Codex and Antigravity), while the tab still has a default name.
 
 ## How it works
 
