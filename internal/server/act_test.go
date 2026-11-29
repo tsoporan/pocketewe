@@ -605,9 +605,11 @@ func TestDialogKeepsQuestionWhileDone(t *testing.T) {
 	if err := e.fake.SetScreen("w3:p1", string(open)); err != nil {
 		t.Fatal(err)
 	}
+	// With the own-answer box focused a digit types into it, so the question
+	// shows as its dialog and the keys, with no option buttons.
 	d = waitFor(t, c, "detail", func(d hub.Detail) bool { return d.Question != nil })
-	if d.Question.Kind != "ask" || d.Question.Title != "Which fruit?" {
-		t.Errorf("question %+v", d.Question)
+	if q := d.Question; q.Kind != "unknown" || len(q.Options) != 0 || !strings.Contains(q.Screen, "-- INSERT --") {
+		t.Errorf("question %+v", q)
 	}
 	if err := e.fake.SetScreen("w3:p1", "All done.\n\n────\n> \n────\n  ? for shortcuts\n"); err != nil {
 		t.Fatal(err)

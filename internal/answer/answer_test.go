@@ -448,3 +448,12 @@ func TestAgyPermissionFrameAtTop(t *testing.T) {
 		t.Errorf("command %q read from a frame at the top", *q.Command)
 	}
 }
+
+// With the own-answer box focused, a digit types into it: no buttons.
+func TestOwnBoxFocusedIsUnknown(t *testing.T) {
+	for _, name := range []string{"testdata/ask-own-focused.txt", "testdata/ask-own-typed.txt"} {
+		if q := Build("w2:p1", 1, fixture(t, name), Pending{}); q.Kind != KindUnknown || len(q.Options) != 0 {
+			t.Errorf("%s: %s", name, show(q))
+		}
+	}
+}

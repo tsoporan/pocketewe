@@ -185,6 +185,12 @@ const maxAfterOptions = 4
 // 1, 2, 3, … on the screen, so an earlier numbered list in the agent's
 // output is skipped, and only if it is near the bottom (maxAfterOptions).
 func Parse(text string) Screen {
+	if ownBoxFocused(text) {
+		// A digit now types into the box instead of picking an option, so
+		// the options mustn't show as buttons: the keys and the terminal
+		// answer it. The own-answer flow reads the screen itself (OwnBox).
+		return Screen{Kind: KindUnknown}
+	}
 	lines := strings.Split(text, "\n")
 	for i := range lines {
 		lines[i] = clean(lines[i])
@@ -597,14 +603,10 @@ func OwnBox(screen, key string) (text string, ok bool) {
 	if !DialogOpen(screen) {
 		return "", false
 	}
-	lines := strings.Split(strings.TrimRight(screen, "\n "), "\n")
-	insert := false
-	for i := len(lines) - 1; i >= 0 && i >= len(lines)-6; i-- {
-		insert = insert || strings.Contains(lines[i], "-- INSERT --")
-	}
-	if !insert {
+	if !ownBoxFocused(screen) {
 		return "", false
 	}
+	lines := strings.Split(strings.TrimRight(screen, "\n "), "\n")
 	for _, l := range lines {
 		rest, ok := strings.CutPrefix(strings.TrimSpace(clean(l)), "❯")
 		if !ok {
@@ -668,6 +670,18 @@ func DialogTail(screen string) string {
 func fullRule(l string) bool {
 	l = strings.TrimSpace(l)
 	return utf8.RuneCountInString(l) >= 20 && strings.Trim(l, "─━") == ""
+}
+
+// ownBoxFocused reports whether the footer, in the screen's last six lines,
+// reads "-- INSERT --": a question's own-answer box has the keyboard.
+func ownBoxFocused(screen string) bool {
+	lines := strings.Split(strings.TrimRight(screen, "\n "), "\n")
+	for i := len(lines) - 1; i >= 0 && i >= len(lines)-6; i-- {
+		if strings.Contains(lines[i], "-- INSERT --") {
+			return true
+		}
+	}
+	return false
 }
 
 // DialogOpen reports whether the bottom of a visible screen shows a dialog
