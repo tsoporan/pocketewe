@@ -44,8 +44,8 @@ type agyLine struct {
 	CreatedAt string `json:"created_at"`
 	Content   string `json:"content"`
 	ToolCalls []struct {
-		Name string            `json:"name"`
-		Args map[string]string `json:"args"`
+		Name string                     `json:"name"`
+		Args map[string]json.RawMessage `json:"args"`
 	} `json:"tool_calls"`
 }
 
@@ -113,12 +113,18 @@ func (d *agyDecoder) line(b []byte) (record, bool) {
 	return record{}, false
 }
 
-// agyInput is a tool call as Claude Code's name and input. Each arg value
-// is a JSON-encoded string; one that won't decode is kept as written.
-func agyInput(name string, args map[string]string) (string, json.RawMessage) {
+// agyInput is a tool call as Claude Code's name and input. The args read
+// here are strings holding JSON-encoded strings; other tools' args can be
+// arrays or objects, which are left out. A value that won't decode is kept
+// as written.
+func agyInput(name string, args map[string]json.RawMessage) (string, json.RawMessage) {
 	in := map[string]string{}
 	t, known := agyTools[name]
-	for k, v := range args {
+	for k, raw := range args {
+		var v string
+		if json.Unmarshal(raw, &v) != nil {
+			continue // not a string: not an arg read here
+		}
 		var s string
 		if json.Unmarshal([]byte(v), &s) != nil {
 			s = v

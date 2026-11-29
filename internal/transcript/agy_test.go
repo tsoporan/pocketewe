@@ -96,3 +96,26 @@ func TestAgyTitle(t *testing.T) {
 		}
 	}
 }
+
+// A tool call whose args aren't all strings (agy's update_steps takes an
+// array) still counts, so the GENERIC lines after it answer the right calls.
+func TestAgyNonStringArgs(t *testing.T) {
+	d := newAgyDecoder()
+	lines := []string{
+		`{"step_index":1,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2026-11-20T15:00:00Z","content":"Plan it, then run the tests."}`,
+		`{"step_index":2,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-11-20T15:00:01Z","tool_calls":[{"name":"update_steps","args":{"steps":[{"title":"one"}]}},{"name":"run_command","args":{"CommandLine":"\"go test ./...\""}}]}`,
+		`{"step_index":3,"source":"MODEL","type":"GENERIC","status":"DONE","created_at":"2026-11-20T15:00:02Z","content":"steps saved"}`,
+	}
+	st := newState()
+	for _, l := range lines {
+		r, ok := d([]byte(l))
+		if !ok {
+			t.Fatalf("line dropped: %s", l)
+		}
+		st.apply(r)
+	}
+	p := st.snapshot().Pending
+	if p == nil || p.Tool != "Bash" || p.Command != "go test ./..." {
+		t.Errorf("pending %+v, want the run_command still open", p)
+	}
+}
