@@ -412,3 +412,15 @@ func TestAgyPermission(t *testing.T) {
 		t.Error("agy's approval doesn't count as an open dialog")
 	}
 }
+
+// A command holding agy's "Requesting permission for:" line itself isn't
+// read, so no part of it can pass for the whole: no command, no Bash title.
+func TestAgyPermissionSpoofedMarker(t *testing.T) {
+	screen := strings.Replace(fixture(t, "testdata/agy-permission.txt"),
+		"   rm -rf dist && bun run build",
+		"   echo 'Requesting permission for:'\n   rm -rf dist && bun run build", 1)
+	q := Build("w1:p1", 4, screen, Pending{})
+	if q.Kind != KindPermission || q.Command != nil || q.Title != "Run this command?" {
+		t.Errorf("question %s", show(q))
+	}
+}

@@ -256,10 +256,14 @@ func Parse(text string) Screen {
 		return s
 	}
 	if i := slices.Index(above, permissionFor); i > 0 && strings.HasPrefix(best[0].Label, "Yes") {
-		// agy: the command is every line between "Requesting permission
-		// for:" and the prompt, top first.
 		s.Kind = KindPermission
-		if s.Prompt == "Run this command?" {
+		// agy: the command is every line between "Requesting permission
+		// for:" and the prompt, top first. A command can hold that line
+		// itself, so with more than one, or with the dialog's top cut off
+		// (maxAbove), the command isn't read: shown in part, it would hide
+		// what Allow runs. The question then has no command, so no push
+		// buttons either, and the app shows its own prompt as the title.
+		if s.Prompt == "Run this command?" && strings.Count(strings.Join(above, "\n"), permissionFor) == 1 && len(above) < maxAbove {
 			s.Tool = toolCommand
 			cmd := slices.Clone(above[1:i])
 			slices.Reverse(cmd)
@@ -321,11 +325,15 @@ func nonBlank(lines []string) int {
 	return n
 }
 
+// maxAbove is how many lines nonBlankAbove reads up from the options.
+const maxAbove = 40
+
 // nonBlankAbove returns the trimmed non-blank lines above line i, nearest
-// first, up to the top of the prompt (a ── rule or a ╭ box corner).
+// first, up to the top of the prompt (a ── rule or a ╭ box corner), at most
+// maxAbove of them.
 func nonBlankAbove(lines []string, i int) []string {
 	var out []string
-	for j := i - 1; j >= 0 && len(out) < 40; j-- {
+	for j := i - 1; j >= 0 && len(out) < maxAbove; j-- {
 		l := strings.TrimSpace(lines[j])
 		if strings.HasPrefix(l, "╭") || strings.HasPrefix(l, "──") {
 			break
