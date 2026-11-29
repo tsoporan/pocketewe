@@ -132,6 +132,7 @@ func serve(ctx context.Context, args []string) error {
 	})
 	socket := fs.String("herdr-socket", "", "herdr socket (default $HERDR_SOCKET_PATH, then ~/.config/herdr/herdr.sock)")
 	hostname := fs.String("hostname", "herdr-pocket", "tailnet node name; with --dev the default host shown is this machine's hostname")
+	agyHome := fs.String("agy-home", transcript.DefaultAgyHome(), "Antigravity CLI's home, whose brain/ holds agy's sessions (read-only; \"\" reads none)")
 	var claudeDirs []string
 	fs.Func("claude-config-dir", "a Claude Code config dir whose projects/ holds the transcripts (repeatable; searched in addition to ~/.claude and $CLAUDE_CONFIG_DIR)", func(v string) error {
 		if v == "" {
@@ -188,7 +189,7 @@ func serve(ctx context.Context, args []string) error {
 	claudeDirs = transcript.DefaultConfigDirs(claudeDirs...)
 	if !*dev {
 		return serveTailnet(ctx, tailnetOptions{
-			stateDir: *stateDir, hostname: *hostname, socket: *socket, claudeDirs: claudeDirs,
+			stateDir: *stateDir, hostname: *hostname, socket: *socket, claudeDirs: claudeDirs, agyHome: *agyHome,
 			readOnly: *readOnly, allow: allow, readers: readers, tailscaleLogs: *tailscaleLogs, kinds: kinds,
 		})
 	}
@@ -203,7 +204,7 @@ func serve(ctx context.Context, args []string) error {
 	if *devRole != string(server.Controller) && *devRole != string(server.Reader) {
 		return fmt.Errorf("%w: --dev-role %q: want controller or reader", errUsage, *devRole)
 	}
-	opts := devOptions{role: server.Role(*devRole), expiry: devExpiry, stateDir: *stateDir, kinds: kinds}
+	opts := devOptions{agyHome: *agyHome, role: server.Role(*devRole), expiry: devExpiry, stateDir: *stateDir, kinds: kinds}
 	if !flagSet(fs, "state-dir") {
 		// --dev never touches the real node's state dir.
 		opts.stateDir = devStateDir()
@@ -239,6 +240,7 @@ func parseDays(v string) (time.Duration, error) {
 
 // devOptions are the --dev-only knobs for exercising the UI.
 type devOptions struct {
+	agyHome  string // --agy-home
 	role     server.Role
 	expiry   *time.Duration // nil: key expiry off
 	stateDir string
@@ -350,6 +352,9 @@ func runDev(ctx context.Context, addr, socketFlag, host string, extraOrigins, cl
 		return err
 	}
 	h := hub.New(client, host, transcript.NewReader(claudeDirs...))
+	if opts.agyHome != "" {
+		h.SetReader("agy", transcript.NewAgyReader(opts.agyHome))
+	}
 	// Push works in --dev, with its keys and subscriptions in the dev state
 	// dir. A Chrome page on loopback can subscribe, so its pushes are real.
 	pusher, err := push.Open(opts.stateDir, push.Config{Origin: devPushOrigin, Logf: log.Printf, Question: h.Question, CanAct: canAct})

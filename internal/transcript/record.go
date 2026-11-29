@@ -9,8 +9,8 @@ package transcript
 // pr-link, last-prompt, ai-title, permission-mode, mode, session-owner,
 // file-history-snapshot, file-history-delta, queue-operation, tools-used,
 // data-flow-records, api-request, api-request-blob, api-request-shape,
-// atis-latch, cost-state and more. Only user, assistant and pr-link matter
-// here; everything else is skipped.
+// atis-latch, cost-state and more. Only user, assistant, pr-link and the
+// two titles matter here; everything else is skipped.
 //
 // user and assistant records carry: uuid, parentUuid, sessionId, cwd,
 // gitBranch, version, userType, isSidechain, timestamp (RFC 3339 with
@@ -43,6 +43,9 @@ package transcript
 //     Edit, lines prefixed " ", "+" or "-"), or a plain string on error.
 //     Bash results carry no duration.
 //   - pr-link: {prNumber, prUrl, prRepository, sessionId, timestamp}.
+//   - ai-title {aiTitle, sessionId}: written after the first prompt;
+//     custom-title {customTitle, sessionId}: a name given at launch or with
+//     /rename. Both are written again after every prompt; the last counts.
 //
 // A pending tool call (running, or waiting for permission) is an assistant
 // tool_use block whose id has no tool_result yet. The transcript can't tell
@@ -67,6 +70,8 @@ type record struct {
 	Result      json.RawMessage `json:"toolUseResult"`
 	PRNumber    int             `json:"prNumber"`
 	PRURL       string          `json:"prUrl"`
+	AITitle     string          `json:"aiTitle"`
+	CustomTitle string          `json:"customTitle"`
 
 	at     time.Time
 	blocks []block
@@ -117,6 +122,8 @@ func decodeLine(line []byte) (record, bool) {
 	switch r.Type {
 	case "pr-link":
 		return r, r.PRNumber > 0
+	case "ai-title", "custom-title":
+		return r, r.AITitle != "" || r.CustomTitle != ""
 	case "user", "assistant":
 	default:
 		return record{}, false

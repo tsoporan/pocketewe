@@ -6,6 +6,8 @@ demo_script := "internal/fakeherdr/testdata/demo-script.json"
 # The fixture agents' transcripts. ~/.claude is searched too, read-only; the
 # fixtures' invented session ids never match a real transcript.
 claude_fixtures := "internal/fakeherdr/testdata/claude"
+# The fixture agy sessions; --dev reads them in place of ~/.gemini.
+agy_fixtures := "internal/fakeherdr/testdata/agy"
 # just dev's copy of them, with the times moved up to now so ages read minutes.
 claude_fresh := env("XDG_RUNTIME_DIR") / "herdr-pocket-fake-claude"
 dev_addr := "127.0.0.1:8390"
@@ -81,7 +83,7 @@ dev:
     done
     # The demo script starts claude ready, codex at the trust dialog (asks
     # first) and gemini not installed (a timeout), all after 4 s.
-    bin/herdr-pocket --dev --dev-addr {{dev_addr}} --kinds claude,codex,gemini --dev-origin {{vite_origin}} --dev-origin {{vite_origin_ip}} --herdr-socket {{fake_socket}} --claude-config-dir {{claude_fresh}} --hostname studio --state-dir {{dev_state}} &
+    bin/herdr-pocket --dev --dev-addr {{dev_addr}} --kinds claude,codex,gemini --dev-origin {{vite_origin}} --dev-origin {{vite_origin_ip}} --herdr-socket {{fake_socket}} --claude-config-dir {{claude_fresh}} --agy-home {{agy_fixtures}} --hostname studio --state-dir {{dev_state}} &
     cd web && bun run dev --host 127.0.0.1 --port {{vite_port}} --strictPort
 
 # The --dev server against the real herdr, read-only: it refuses all input

@@ -26,27 +26,38 @@ var (
 // sessionRe bounds session ids, which come from herdr and end up in a path.
 var sessionRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
 
-// Reader finds and incrementally reads session transcripts. It is safe for
-// concurrent use.
+// Reader finds and incrementally reads session transcripts, of Claude Code
+// (NewReader) or agy (NewAgyReader). It is safe for concurrent use.
 type Reader struct {
-	dirs  []string
 	mu    sync.Mutex
 	files map[string]*file // by session id
+
+	// find locates a session's file, or returns ErrNotFound.
+	find func(sessionID string) (string, os.FileInfo, error)
+	// decoder makes a file's line decoder, which may keep state across lines.
+	decoder func() func([]byte) (record, bool)
+	// title, when set, reads the session's title from outside its file.
+	title func(sessionID string) string
 }
 
 type file struct {
-	path string
-	size int64
-	mod  time.Time
-	off  int64 // bytes consumed: always just past a newline
-	st   *state
-	snap Snapshot
+	path   string
+	size   int64
+	mod    time.Time
+	off    int64 // bytes consumed: always just past a newline
+	decode func([]byte) (record, bool)
+	st     *state
+	snap   Snapshot
 }
 
-// NewReader reads transcripts under the given Claude config dirs (each has a
-// projects/ subdirectory).
+// NewReader reads Claude Code transcripts under the given config dirs (each
+// has a projects/ subdirectory).
 func NewReader(configDirs ...string) *Reader {
-	return &Reader{dirs: configDirs, files: map[string]*file{}}
+	return &Reader{
+		files:   map[string]*file{},
+		find:    func(id string) (string, os.FileInfo, error) { return findClaude(configDirs, id) },
+		decoder: func() func([]byte) (record, bool) { return decodeLine },
+	}
 }
 
 // DefaultConfigDirs is ~/.claude, then $CLAUDE_CONFIG_DIR when set, then
@@ -105,7 +116,7 @@ func (r *Reader) Read(sessionID string) (Snapshot, error) {
 			delete(r.files, sessionID)
 			return Snapshot{}, ferr
 		}
-		f = &file{path: p, st: newState()}
+		f = &file{path: p, decode: r.decoder(), st: newState()}
 		r.files[sessionID] = f
 		fi = info
 	}
@@ -113,7 +124,7 @@ func (r *Reader) Read(sessionID string) (Snapshot, error) {
 		return f.snap.clone(), nil
 	}
 	if fi.Size() < f.off { // truncated or replaced: start over
-		f.off, f.st = 0, newState()
+		f.off, f.decode, f.st = 0, r.decoder(), newState()
 	}
 	if err := f.tail(); err != nil {
 		return Snapshot{}, err
@@ -123,15 +134,20 @@ func (r *Reader) Read(sessionID string) (Snapshot, error) {
 		return Snapshot{}, ErrUnusable
 	}
 	f.snap = f.st.snapshot()
+	if r.title != nil {
+		if t := r.title(sessionID); t != "" {
+			f.snap.Title = t
+		}
+	}
 	return f.snap.clone(), nil
 }
 
-// find looks for <dir>/projects/*/<session>.jsonl, newest first if more
-// than one dir has it.
-func (r *Reader) find(sessionID string) (string, os.FileInfo, error) {
+// findClaude looks for <dir>/projects/*/<session>.jsonl, newest first if
+// more than one dir has it.
+func findClaude(dirs []string, sessionID string) (string, os.FileInfo, error) {
 	var best string
 	var bestInfo os.FileInfo
-	for _, dir := range r.dirs {
+	for _, dir := range dirs {
 		projects := filepath.Join(dir, "projects")
 		entries, err := os.ReadDir(projects)
 		if err != nil {
@@ -186,7 +202,7 @@ func (f *file) tail() error {
 		if line == nil {
 			continue // longer than maxLine
 		}
-		if rec, ok := decodeLine(line); ok {
+		if rec, ok := f.decode(line); ok {
 			f.st.apply(rec)
 		}
 	}

@@ -1,6 +1,7 @@
 package transcript
 
 import (
+	"cmp"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -70,6 +71,10 @@ type Snapshot struct {
 	LastOptions []string
 	LastAskText string
 
+	// Title is the session's name: one given to it (Claude Code's -n or
+	// /rename), else the one the agent made up from the first prompt.
+	Title string
+
 	TurnStart     time.Time // the last prompt the person typed
 	LastAssistant time.Time // the last assistant record
 	PRNumber      int       // the last PR the session linked, or 0
@@ -116,14 +121,25 @@ type state struct {
 	lastAssistant time.Time
 	prNumber      int
 	prURL         string
+	aiTitle       string
+	customTitle   string
 }
 
 func newState() *state { return &state{open: map[string]*call{}} }
 
 func (s *state) apply(r record) {
 	s.records++
-	if r.Type == "pr-link" {
+	switch r.Type {
+	case "pr-link":
 		s.prNumber, s.prURL = r.PRNumber, r.PRURL
+		return
+	case "ai-title", "custom-title":
+		if r.CustomTitle != "" {
+			s.customTitle = oneLine(r.CustomTitle)
+		}
+		if r.AITitle != "" {
+			s.aiTitle = oneLine(r.AITitle)
+		}
 		return
 	}
 	if r.Cwd != "" {
@@ -211,6 +227,7 @@ func (s *state) snapshot() Snapshot {
 		LastAsks:      s.lastAsk.Asks,
 		LastOptions:   slices.Clone(s.lastAsk.Options),
 		LastAskText:   s.lastAsk.Text,
+		Title:         cmp.Or(s.customTitle, s.aiTitle),
 		Steps:         make([]Step, len(s.steps)),
 		Cwd:           s.cwd,
 		TurnStart:     s.turnStart,

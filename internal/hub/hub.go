@@ -185,9 +185,12 @@ const subscriberBuffer = 64
 // Hub is the shared inventory.
 type Hub struct {
 	client      *herdr.Client
-	transcripts *transcript.Reader // nil: no transcripts, every agent is terminal-source
-	host        string
-	now         func() time.Time
+	transcripts *transcript.Reader // Claude Code's; nil: Claude agents are terminal-source
+	// readers are the other kinds' session readers, by herdr agent kind,
+	// set before Start (SetReader). A kind without one is terminal-source.
+	readers map[string]*transcript.Reader
+	host    string
+	now     func() time.Time
 
 	mu         sync.Mutex
 	ctx        context.Context // Start's; pollers run under it
@@ -235,7 +238,7 @@ var ErrNotFound = errors.New("hub: no such agent")
 
 // New returns a hub that reads herdr through client and reports host in
 // snapshots. transcripts reads Claude Code sessions; nil leaves every agent
-// terminal-source.
+// terminal-source. SetReader adds other kinds' readers.
 func New(client *herdr.Client, host string, transcripts *transcript.Reader) *Hub {
 	return &Hub{
 		client:      client,
@@ -355,9 +358,15 @@ func (h *Hub) agentLocked(r *record) Agent {
 	if tokens == nil {
 		tokens = map[string]string{}
 	}
+	name := Name(r.raw)
+	if r.raw.Name == "" && r.raw.TerminalTitleStripped == "" && r.raw.Title == "" && r.snap != nil && r.snap.Title != "" {
+		// No name or terminal title from herdr (agy sets none): the
+		// session's own title beats the kind's name.
+		name = r.snap.Title
+	}
 	return Agent{
 		PaneID:         r.raw.PaneID,
-		Name:           Name(r.raw),
+		Name:           name,
 		HerdrName:      r.raw.Name,
 		Agent:          r.raw.Agent,
 		Status:         r.raw.AgentStatus,
@@ -538,14 +547,28 @@ func (h *Hub) applyTranscriptLocked(paneID string, snap *transcript.Snapshot) bo
 	return changed
 }
 
-// readTranscript reads a Claude agent's session, or returns nil for any
-// other agent or an unusable transcript (the agent is then terminal-source).
+// SetReader reads the sessions of agents of herdr kind kind (such as "agy")
+// with r, by the session id herdr reports for them. Call it before Start.
+func (h *Hub) SetReader(kind string, r *transcript.Reader) {
+	if h.readers == nil {
+		h.readers = map[string]*transcript.Reader{}
+	}
+	h.readers[kind] = r
+}
+
+// readTranscript reads an agent's session with its kind's reader, or
+// returns nil for a kind without one or an unusable transcript (the agent
+// is then terminal-source).
 func (h *Hub) readTranscript(a herdr.Agent) *transcript.Snapshot {
 	s := a.AgentSession
-	if h.transcripts == nil || a.Agent != "claude" || s == nil || s.Kind != "id" || s.Value == "" {
+	r := h.transcripts
+	if a.Agent != "claude" {
+		r = h.readers[a.Agent] // set before Start, never changed after
+	}
+	if r == nil || s == nil || s.Kind != "id" || s.Value == "" {
 		return nil
 	}
-	snap, err := h.transcripts.Read(s.Value)
+	snap, err := r.Read(s.Value)
 	if err != nil {
 		if !errors.Is(err, transcript.ErrNotFound) && !errors.Is(err, transcript.ErrUnusable) {
 			log.Printf("hub: transcript for %s: %v", a.PaneID, err)

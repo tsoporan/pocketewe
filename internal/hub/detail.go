@@ -148,7 +148,9 @@ func question(a herdr.Agent, epoch uint64, screen string, snap *transcript.Snaps
 			p.LedHere = pd.LedHere
 			// The transcript knows only the last call. Trust its command
 			// only when the screen asks about that same command.
-			if s := answer.Parse(screen); s.Tool == "Bash command" && sameCommand(s.Command, pd.Command) {
+			// agy's approval reads with Tool "Command"; matching its
+			// session's command is what lets its push carry buttons.
+			if s := answer.Parse(screen); (s.Tool == "Bash command" || s.Tool == "Command") && sameCommand(s.Command, pd.Command) {
 				p.Command, p.Description = pd.Command, pd.Description
 			}
 		}
