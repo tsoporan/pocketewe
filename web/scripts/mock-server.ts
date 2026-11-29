@@ -146,9 +146,23 @@ function postgres(id: string, first: string): Question {
   };
 }
 
-const unknownScreen = `Tidy the release script
-  Overwrite CHANGELOG.md? This can't be undone.
-  [y] yes   [n] no   [d] show diff`;
+// A pick-several question, as the server sends one it can't answer: only the
+// dialog, wider than a phone, so the sheet's sideways pan and key bar get used.
+const unknownScreen = ` ☐ Checks
+
+Which checks should run before the release?
+
+  1. [✔] Unit tests
+         Fast; every package, about 40 s on the build box
+❯ 2. [ ] Integration tests against the staging copy of the database, with the seeded fixtures loaded
+         Slow; needs the staging tunnel open for the whole run
+  3. [ ] Lint and type check
+  4. [ ] Type something
+     Submit
+────────────────────────────────────────────────────────────────────────────────
+  5. Chat about this
+
+Enter to select · Tab/Arrow keys to navigate · Esc to cancel`;
 
 const details = new Map<string, Detail>();
 function detail(pane_id: string, d: Partial<Detail>): void {
@@ -197,7 +211,7 @@ detail("w1:p2", {
 detail("w1:p1", { now: "Rebuilding the bundle to check its size.", question: permission, context_pct: 41 });
 detail("w2:p1", { now: "Asking where to run the migration first.", question: postgres("q-pg-1", "Staging first") });
 detail("w3:p3", {
-  now: "Overwrite CHANGELOG.md?",
+  now: "Asks which checks to run before the release.",
   question: {
     id: "q-tidy-1",
     kind: "unknown",
