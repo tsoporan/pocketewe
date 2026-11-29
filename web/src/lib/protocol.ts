@@ -256,8 +256,10 @@ export interface Detail {
   now: string;
   /** The agent's whole latest message (trimmed, at most 8,000 characters), or the screen's last lines for a terminal agent. */
   last_message: string | null;
-  /** The whole message, before the bound, ends in a question; always false for a terminal agent. */
+  /** The whole message, before the bound, ends by asking something; always false for a terminal agent. */
   asks: boolean;
+  /** The choices that ask offers, as written; empty when it offers none. */
+  options: string[];
   steps: Step[];
   context_pct: number | null;
   pr: string | null;

@@ -63,8 +63,10 @@ type Snapshot struct {
 	// LastMessage is the latest assistant text of the current turn in full,
 	// trimmed and bounded by BoundMessage; "" until the turn says something.
 	LastMessage string
-	// LastAsks is whether that text, before the bound, ends in a question.
-	LastAsks bool
+	// LastAsks is whether that text, before the bound, ends by asking
+	// something, and LastOptions the choices it offers (see ReadAsk).
+	LastAsks    bool
+	LastOptions []string
 
 	TurnStart     time.Time // the last prompt the person typed
 	LastAssistant time.Time // the last assistant record
@@ -75,6 +77,7 @@ type Snapshot struct {
 // clone copies the slices, so callers can't change the cached snapshot.
 func (s Snapshot) clone() Snapshot {
 	s.Steps = slices.Clone(s.Steps)
+	s.LastOptions = slices.Clone(s.LastOptions)
 	if s.Pending != nil {
 		p := *s.Pending
 		p.Options = slices.Clone(p.Options)
@@ -104,7 +107,7 @@ type state struct {
 	now      string
 	turnText string // the latest assistant text of the current turn, summarized
 	lastMsg  string // the same text in full, bounded
-	lastAsks bool   // the full text ends in a question
+	lastAsk  Ask    // what the full text's end asks
 
 	cwd           string
 	turnStart     time.Time
@@ -140,7 +143,7 @@ func (s *state) apply(r record) {
 					s.now, s.turnText = t, t
 				}
 				if t := strings.TrimSpace(b.Text); t != "" {
-					s.lastMsg, s.lastAsks = BoundMessage(t), Asks(t)
+					s.lastMsg, s.lastAsk = BoundMessage(t), ReadAsk(t)
 				}
 			case "tool_use":
 				if b.ID == "" || b.Name == "" {
@@ -163,7 +166,7 @@ func (s *state) startTurn(r record) {
 		delete(s.open, id)
 	}
 	s.turnStart = r.at
-	s.turnText, s.lastMsg, s.lastAsks = "", "", false
+	s.turnText, s.lastMsg, s.lastAsk = "", "", Ask{}
 	s.push(&Step{Kind: KindYou, Text: clip(oneLine(r.prompt), 200), Meta: "You", At: r.at})
 }
 
@@ -202,7 +205,8 @@ func (s *state) snapshot() Snapshot {
 	snap := Snapshot{
 		Now:           s.now,
 		LastMessage:   s.lastMsg,
-		LastAsks:      s.lastAsks,
+		LastAsks:      s.lastAsk.Asks,
+		LastOptions:   slices.Clone(s.lastAsk.Options),
 		Steps:         make([]Step, len(s.steps)),
 		Cwd:           s.cwd,
 		TurnStart:     s.turnStart,

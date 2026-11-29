@@ -4,6 +4,7 @@ import {
   agoLabel,
   linkWords,
   cardLabel,
+  replyChips,
   followLabel,
   clearBody,
   composerPlaceholder,
@@ -236,4 +237,9 @@ test("linkWords says what each state means for what's on screen", () => {
     detail: "Last update 42 s ago. It reconnects when the network is back.",
   });
   expect(linkWords("connecting", null, null, now)).toEqual({ title: "Connecting…", detail: null });
+});
+
+test("replyChips: Go ahead first, then each offered choice, each filling the field with its words", () => {
+  expect(replyChips([])).toEqual([{ label: "Go ahead", text: "Yes, go ahead" }]);
+  expect(replyChips(["Staging", "Dev first"]).map((c) => c.text)).toEqual(["Yes, go ahead", "Staging", "Dev first"]);
 });

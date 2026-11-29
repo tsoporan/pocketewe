@@ -162,6 +162,7 @@ function detail(pane_id: string, d: Partial<Detail>): void {
     now: "",
     last_message: null,
     asks: false,
+    options: [],
     steps: [],
     context_pct: null,
     pr: null,

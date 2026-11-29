@@ -44,7 +44,12 @@ type Detail struct {
 	// assistant text, bounded by transcript.BoundMessage, or the screen's last
 	// lines, bounded by boundLines. Nil when there is none.
 	LastMessage *string `json:"last_message"`
-	Asks        bool    `json:"asks"` // the whole message ends in a question; never for the screen
+	// Asks is whether the whole message ends by asking something, and
+	// Options the choices it offers, for reply buttons (see
+	// transcript.ReadAsk). Never for the screen: its last lines are mostly
+	// the program's own chrome.
+	Asks    bool     `json:"asks"`
+	Options []string `json:"options"`
 }
 
 // Output is a watched pane's visible screen, sent when it changes.
@@ -65,6 +70,7 @@ func buildDetail(a herdr.Agent, since time.Time, snap *transcript.Snapshot, q *a
 		AgentLabel:  agentLabel(a),
 		StatusSince: since.UTC().Truncate(time.Millisecond),
 		Steps:       []Step{},
+		Options:     []string{},
 		ContextPct:  contextPct(a.Tokens["ctx"]),
 		Question:    q,
 	}
@@ -86,6 +92,9 @@ func buildDetail(a herdr.Agent, since time.Time, snap *transcript.Snapshot, q *a
 	if m := snap.LastMessage; m != "" {
 		d.LastMessage = &m
 		d.Asks = snap.LastAsks
+		if snap.LastOptions != nil {
+			d.Options = snap.LastOptions
+		}
 	}
 	for _, s := range snap.Steps {
 		meta := s.Meta

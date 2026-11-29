@@ -20,6 +20,7 @@
     linedUpLine,
     prLabel,
     removeErrorText,
+    replyChips,
     sentLabel,
     sentSub,
     statusLabel,
@@ -134,15 +135,6 @@
   $effect(() => {
     if (!canClear) confirmClear = false;
   });
-  // A reply button's send is in flight; the buttons wait for its ack.
-  let replying = $state(false);
-  // The message a reply answered. Its buttons stay gone until the detail moves on,
-  // as asks and the status lag the ack by a poll or more.
-  let repliedTo = $state<string | null>(null);
-  $effect(() => {
-    if (status === "working" || (detail?.last_message ?? null) !== repliedTo) repliedTo = null;
-  });
-
   // The draft survives a reload (the app reloads itself after an update) and a
   // trip to another agent, per agent, for this tab only.
   const draftKey = $derived(`herdr-pocket:draft:${paneId}`);
@@ -245,16 +237,18 @@
     await deliver(text, linesUp, true);
   }
 
-  // A reply button or /clear: sent now, with the same echo, leaving a typed draft alone.
-  async function reply(text: string) {
-    if (replying) return;
-    replying = true;
-    const to = detail?.last_message ?? null;
-    if (await deliver(text, false, false)) repliedTo = to;
-    replying = false;
+  // A reply button fills the field and puts the cursor at its end; Send sends it.
+  let field = $state<HTMLTextAreaElement | null>(null);
+  function fill(text: string) {
+    message = text;
+    composerError = null;
+    queueMicrotask(() => {
+      field?.focus();
+      field?.setSelectionRange(text.length, text.length);
+    });
   }
 
-  // Not through reply(): a confirmed /clear goes even while a reply is in flight.
+  // A confirmed /clear goes at once, not through the field.
   function sendClear() {
     confirmClear = false;
     void deliver("/clear", false, false);
@@ -510,10 +504,10 @@
             {:else}
               <p>{cardText.text}</p>
             {/if}
-            {#if asking && !reader && detail.last_message !== repliedTo}
+            {#if asking && !reader}
               <div class="replies">
-                {#each ["Yes", "No", "Not yet"] as word, i (word)}
-                  <button type="button" class={["reply", i === 0 && "primary"]} disabled={replying} onclick={() => reply(word)}>{word}</button>
+                {#each replyChips(detail.options) as chip, i (i)}
+                  <button type="button" class={["reply", i === 0 && "primary"]} onclick={() => fill(chip.text)}>{chip.label}</button>
                 {/each}
               </div>
             {/if}
@@ -679,6 +673,7 @@
           <div class="field">
             <textarea
               id="msg"
+              bind:this={field}
               rows="1"
               placeholder={loaded && (link.state === "down" || link.state === "offline" || link.state === "connecting")
                 ? "Not connected · send once it’s back"
@@ -1001,9 +996,13 @@
     flex-wrap: wrap;
     gap: 8px;
   }
+  /* A choice can be a few words long: it wraps inside its pill. */
   .reply {
     min-height: 44px;
-    padding: 0 16px;
+    max-width: 100%;
+    padding: 10px 16px;
+    line-height: 1.25;
+    text-align: left;
     border-radius: 22px;
     border: 0;
     background: #2c2c2e;
@@ -1016,10 +1015,6 @@
   .reply.primary {
     background: #e6fb04;
     color: #000;
-  }
-  .reply:disabled {
-    cursor: default;
-    opacity: 0.6;
   }
   .next-list {
     display: flex;

@@ -285,6 +285,18 @@ export function isAsking(status: Status, asks: boolean): boolean {
   return asks && status !== "working" && status !== "blocked";
 }
 
+/** A reply button: what it shows, and what it puts in the message field. */
+export type ReplyChip = { label: string; text: string };
+
+/**
+ * The buttons under a message that asks: Go ahead, then one per choice it
+ * offers. Each fills the message field rather than sending, so a reply can
+ * carry more words (most do) and a misread ask costs nothing.
+ */
+export function replyChips(options: string[]): ReplyChip[] {
+  return [{ label: "Go ahead", text: "Yes, go ahead" }, ...options.map((o) => ({ label: o, text: o }))];
+}
+
 /** The agent view's top card label. */
 export function cardLabel(status: Status, asks: boolean): string {
   if (status === "working") return "NOW";
