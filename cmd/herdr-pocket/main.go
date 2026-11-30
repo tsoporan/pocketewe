@@ -134,6 +134,7 @@ func serve(ctx context.Context, args []string) error {
 	socket := fs.String("herdr-socket", "", "herdr socket (default $HERDR_SOCKET_PATH, then ~/.config/herdr/herdr.sock)")
 	hostname := fs.String("hostname", "herdr-pocket", "tailnet node name; with --dev the default host shown is this machine's hostname")
 	agyHome := fs.String("agy-home", transcript.DefaultAgyHome(), "Antigravity CLI's home, whose brain/ holds agy's sessions (read-only; \"\" reads none)")
+	codexHome := fs.String("codex-home", transcript.DefaultCodexHome(), "Codex's home, whose sessions/ holds its threads (read-only; \"\" reads none)")
 	var claudeDirs []string
 	fs.Func("claude-config-dir", "a Claude Code config dir whose projects/ holds the transcripts (repeatable; searched in addition to ~/.claude and $CLAUDE_CONFIG_DIR)", func(v string) error {
 		if v == "" {
@@ -194,7 +195,7 @@ func serve(ctx context.Context, args []string) error {
 	}
 	if !*dev {
 		return serveTailnet(ctx, tailnetOptions{
-			stateDir: *stateDir, hostname: *hostname, socket: *socket, claudeDirs: claudeDirs, agyHome: *agyHome, nameTabs: *nameTabs,
+			stateDir: *stateDir, hostname: *hostname, socket: *socket, claudeDirs: claudeDirs, agyHome: *agyHome, codexHome: *codexHome, nameTabs: *nameTabs,
 			readOnly: *readOnly, allow: allow, readers: readers, tailscaleLogs: *tailscaleLogs, kinds: kinds,
 		})
 	}
@@ -209,7 +210,7 @@ func serve(ctx context.Context, args []string) error {
 	if *devRole != string(server.Controller) && *devRole != string(server.Reader) {
 		return fmt.Errorf("%w: --dev-role %q: want controller or reader", errUsage, *devRole)
 	}
-	opts := devOptions{agyHome: *agyHome, nameTabs: *nameTabs, role: server.Role(*devRole), expiry: devExpiry, stateDir: *stateDir, kinds: kinds}
+	opts := devOptions{agyHome: *agyHome, codexHome: *codexHome, nameTabs: *nameTabs, role: server.Role(*devRole), expiry: devExpiry, stateDir: *stateDir, kinds: kinds}
 	if !flagSet(fs, "state-dir") {
 		// --dev never touches the real node's state dir.
 		opts.stateDir = devStateDir()
@@ -245,12 +246,13 @@ func parseDays(v string) (time.Duration, error) {
 
 // devOptions are the --dev-only knobs for exercising the UI.
 type devOptions struct {
-	agyHome  string // --agy-home
-	nameTabs bool   // --name-tabs
-	role     server.Role
-	expiry   *time.Duration // nil: key expiry off
-	stateDir string
-	kinds    []hub.StartKind // --kinds
+	agyHome   string // --agy-home
+	codexHome string // --codex-home
+	nameTabs  bool   // --name-tabs
+	role      server.Role
+	expiry    *time.Duration // nil: key expiry off
+	stateDir  string
+	kinds     []hub.StartKind // --kinds
 }
 
 // The fake tailnet users --dev serves: the node's owner, or a reader.
@@ -360,6 +362,9 @@ func runDev(ctx context.Context, addr, socketFlag, host string, extraOrigins, cl
 	h := hub.New(client, host, transcript.NewReader(claudeDirs...))
 	if opts.agyHome != "" {
 		h.SetReader("agy", transcript.NewAgyReader(opts.agyHome))
+	}
+	if opts.codexHome != "" {
+		h.SetReader("codex", transcript.NewCodexReader(opts.codexHome))
 	}
 	// Push works in --dev, with its keys and subscriptions in the dev state
 	// dir. A Chrome page on loopback can subscribe, so its pushes are real.

@@ -67,9 +67,9 @@ type agyDecoder struct {
 	open []string
 }
 
-func newAgyDecoder() func([]byte) (record, bool) {
+func newAgyDecoder() lineDecoder {
 	d := &agyDecoder{}
-	return d.line
+	return one(d.line)
 }
 
 func (d *agyDecoder) line(b []byte) (record, bool) {

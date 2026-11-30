@@ -108,11 +108,11 @@ func TestAgyNonStringArgs(t *testing.T) {
 	}
 	st := newState()
 	for _, l := range lines {
-		r, ok := d([]byte(l))
-		if !ok {
+		rs := d([]byte(l))
+		if len(rs) != 1 {
 			t.Fatalf("line dropped: %s", l)
 		}
-		st.apply(r)
+		st.apply(rs[0])
 	}
 	p := st.snapshot().Pending
 	if p == nil || p.Tool != "Bash" || p.Command != "go test ./..." {

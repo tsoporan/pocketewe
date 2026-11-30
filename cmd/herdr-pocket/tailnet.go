@@ -30,6 +30,7 @@ type tailnetOptions struct {
 	socket     string // --herdr-socket
 	claudeDirs []string
 	agyHome    string // --agy-home; "" reads no agy sessions
+	codexHome  string // --codex-home; "" reads no Codex threads
 	nameTabs   bool   // --name-tabs
 	readOnly   bool
 	// allow and readers are --allow and --reader: logins or tags.
@@ -136,6 +137,9 @@ func runTailnet(ctx context.Context, o tailnetOptions) error {
 	h := hub.New(client, host, transcript.NewReader(o.claudeDirs...))
 	if o.agyHome != "" {
 		h.SetReader("agy", transcript.NewAgyReader(o.agyHome))
+	}
+	if o.codexHome != "" {
+		h.SetReader("codex", transcript.NewCodexReader(o.codexHome))
 	}
 	pusher, err := push.Open(o.stateDir, push.Config{Origin: origin, Logf: log.Printf, Question: h.Question, CanAct: canAct})
 	if err != nil {

@@ -565,10 +565,21 @@ func (h *Hub) readTranscript(a herdr.Agent) *transcript.Snapshot {
 	if a.Agent != "claude" {
 		r = h.readers[a.Agent] // set before Start, never changed after
 	}
-	if r == nil || s == nil || s.Kind != "id" || s.Value == "" {
+	if r == nil {
 		return nil
 	}
-	snap, err := r.Read(s.Value)
+	id := ""
+	if s != nil && s.Kind == "id" {
+		id = s.Value
+	} else if s == nil {
+		// herdr reports no session for Codex; its reader finds the thread
+		// from the pane's cwd and terminal title.
+		id = r.Find(a.Cwd, a.TerminalTitleStripped)
+	}
+	if id == "" {
+		return nil
+	}
+	snap, err := r.Read(id)
 	if err != nil {
 		if !errors.Is(err, transcript.ErrNotFound) && !errors.Is(err, transcript.ErrUnusable) {
 			log.Printf("hub: transcript for %s: %v", a.PaneID, err)

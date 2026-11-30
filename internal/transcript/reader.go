@@ -35,9 +35,27 @@ type Reader struct {
 	// find locates a session's file, or returns ErrNotFound.
 	find func(sessionID string) (string, os.FileInfo, error)
 	// decoder makes a file's line decoder, which may keep state across lines.
-	decoder func() func([]byte) (record, bool)
+	// One line can hold several records (a finished Codex command is both
+	// the call and its result).
+	decoder func() lineDecoder
 	// title, when set, reads the session's title from outside its file.
 	title func(sessionID string) string
+	// findPane, when set, finds the session of a pane that herdr reports
+	// none for (Find).
+	findPane func(cwd, title string) string
+}
+
+// lineDecoder turns one line into the records it holds, if any.
+type lineDecoder func([]byte) []record
+
+// one adapts a decoder of at most one record per line.
+func one(dec func([]byte) (record, bool)) lineDecoder {
+	return func(b []byte) []record {
+		if r, ok := dec(b); ok {
+			return []record{r}
+		}
+		return nil
+	}
 }
 
 type file struct {
@@ -45,7 +63,7 @@ type file struct {
 	size   int64
 	mod    time.Time
 	off    int64 // bytes consumed: always just past a newline
-	decode func([]byte) (record, bool)
+	decode lineDecoder
 	st     *state
 	snap   Snapshot
 }
@@ -56,7 +74,7 @@ func NewReader(configDirs ...string) *Reader {
 	return &Reader{
 		files:   map[string]*file{},
 		find:    func(id string) (string, os.FileInfo, error) { return findClaude(configDirs, id) },
-		decoder: func() func([]byte) (record, bool) { return decodeLine },
+		decoder: func() lineDecoder { return one(decodeLine) },
 	}
 }
 
@@ -202,7 +220,7 @@ func (f *file) tail() error {
 		if line == nil {
 			continue // longer than maxLine
 		}
-		if rec, ok := f.decode(line); ok {
+		for _, rec := range f.decode(line) {
 			f.st.apply(rec)
 		}
 	}
