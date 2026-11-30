@@ -28,6 +28,10 @@ import (
 // every tab shares one bar.
 const maxLabel = 28
 
+// oldMaxLabel is the title length labels were cut at before 2026-11-30,
+// with no tag: such a label is this package's own, from before a restart.
+const oldMaxLabel = 24
+
 // every is how often the tabs are checked.
 const every = 5 * time.Second
 
@@ -95,7 +99,8 @@ func (n *Namer) Once(ctx context.Context) {
 		if !ok || want == "" || current == want {
 			continue
 		}
-		ours := defaultLabel.MatchString(current) || current == n.given[tt.TabID] || tagged.MatchString(current)
+		ours := defaultLabel.MatchString(current) || current == n.given[tt.TabID] || tagged.MatchString(current) ||
+			current == Label(tt.Title) || current == cut(tt.Title, oldMaxLabel)
 		if !ours && (tt.AgentName == "" || current != tt.AgentName) {
 			continue // named by hand
 		}
@@ -126,12 +131,14 @@ func KindLabel(kind, title string) string {
 
 // Label shortens a title to a tab label: one line, at most maxLabel runes,
 // a long one cut at a word with "…".
-func Label(title string) string {
+func Label(title string) string { return cut(title, maxLabel) }
+
+func cut(title string, max int) string {
 	title = strings.Join(strings.Fields(title), " ")
-	if utf8.RuneCountInString(title) <= maxLabel {
+	if utf8.RuneCountInString(title) <= max {
 		return title
 	}
-	cut := string([]rune(title)[:maxLabel-1])
+	cut := string([]rune(title)[:max-1])
 	if i := strings.LastIndexByte(cut, ' '); i > 0 {
 		cut = cut[:i]
 	}

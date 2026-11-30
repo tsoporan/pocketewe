@@ -74,13 +74,16 @@ func TestTaggedLabelIsOurs(t *testing.T) {
 	f := &fakeTabs{renamed: map[string]string{}, tabs: []herdr.Tab{
 		{TabID: "w1:t1", Label: "[agy] Old title"},
 		{TabID: "w1:t2", Label: "Old title"},
+		// Untagged, as the namer named it before tags (cut at 24).
+		{TabID: "w1:t3", Label: "Database migration…"},
 	}}
 	titles := []hub.TabTitle{
 		{TabID: "w1:t1", Kind: "agy", Title: "New title"},
 		{TabID: "w1:t2", Kind: "agy", Title: "New title"},
+		{TabID: "w1:t3", Kind: "claude", Title: "Database migration plan for the release"},
 	}
 	New(f, func() []hub.TabTitle { return titles }, t.Logf).Once(t.Context())
-	if len(f.renamed) != 1 || f.renamed["w1:t1"] != "[agy] New title" {
+	if len(f.renamed) != 2 || f.renamed["w1:t1"] != "[agy] New title" || f.renamed["w1:t3"] != "[cc] Database migration plan…" {
 		t.Errorf("renamed %v", f.renamed)
 	}
 }
