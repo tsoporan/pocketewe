@@ -20,7 +20,7 @@ func codexAgent(fx *fakeherdr.Fixture, title string, status herdr.Status) herdr.
 	a := fx.Agents[0]
 	a.PaneID, a.TerminalID, a.Name, a.Agent, a.DisplayAgent = "w1:p8", "term_codex", "", "codex", ""
 	a.TerminalTitle, a.TerminalTitleStripped, a.Tokens = title, title, nil
-	a.Cwd, a.AgentStatus, a.AgentSession = "/home/dev/shop", status, nil
+	a.Cwd, a.AgentStatus, a.AgentSession = "/home/dev/src/docs", status, nil
 	fx.Agents = append(fx.Agents, a)
 	return a
 }
@@ -49,7 +49,7 @@ func agentLine(t *testing.T, h *hub.Hub, paneID string) string {
 // A Codex pane is read from its thread, found by its terminal title.
 func TestCodexReadByTitle(t *testing.T) {
 	fx := fakeherdr.Studio()
-	a := codexAgent(&fx, "Format order dates | shop", herdr.StatusDone)
+	a := codexAgent(&fx, "Format order dates | docs", herdr.StatusDone)
 	h := newHub(fakeWith(t, fx))
 	h.SetReader("codex", transcript.NewCodexReader(codexFixtures))
 	if err := h.Start(t.Context()); err != nil {

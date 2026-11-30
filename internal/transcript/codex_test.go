@@ -61,7 +61,7 @@ func TestCodexFinishedTurn(t *testing.T) {
 	if snap.Title != "Format order dates" {
 		t.Errorf("title %q", snap.Title)
 	}
-	if snap.Cwd != "/home/dev/shop" {
+	if snap.Cwd != "/home/dev/src/docs" {
 		t.Errorf("cwd %q", snap.Cwd)
 	}
 	want := "Added `formatOrderDate` in `src/dates.ts`, with tests.\n\nShould I switch the receipts page to it, or leave that for later?"
@@ -135,11 +135,11 @@ func TestCodexFind(t *testing.T) {
 		cwd, title, want string
 	}{
 		// The root thread, not the Guardian thread that shares its name.
-		{"/home/dev/shop", "Format order dates | shop", codexSession},
+		{"/home/dev/src/docs", "Format order dates | docs", codexSession},
 		{"/home/dev/other", "Format order dates | other", ""},
-		{"/home/dev/shop", "shop", ""}, // not named yet
-		{"/home/dev/shop", "Something else | shop", ""},
-		{"/home/dev/shop", "", ""},
+		{"/home/dev/src/docs", "docs", ""}, // not named yet
+		{"/home/dev/src/docs", "Something else | docs", ""},
+		{"/home/dev/src/docs", "", ""},
 	}
 	for _, c := range cases {
 		if got := r.Find(c.cwd, c.title); got != c.want {
@@ -152,14 +152,14 @@ func TestCodexFindAmbiguous(t *testing.T) {
 	home := codexHome(t)
 	other := "0b7d3e41-6a2c-4f19-8d05-2e9a7c1b5f31"
 	p := filepath.Join(home, "sessions", "2026", "11", "30", "rollout-2026-11-30T10-00-00-"+other+".jsonl")
-	meta := `{"timestamp":"2026-11-30T10:00:00.000Z","type":"session_meta","payload":{"id":"` + other + `","cwd":"/home/dev/shop","thread_source":"user"}}` + "\n"
+	meta := `{"timestamp":"2026-11-30T10:00:00.000Z","type":"session_meta","payload":{"id":"` + other + `","cwd":"/home/dev/src/docs","thread_source":"user"}}` + "\n"
 	if err := os.WriteFile(p, []byte(meta), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	appendLines(t, filepath.Join(home, "session_index.jsonl"),
 		`{"id":"`+other+`","thread_name":"Format order dates","updated_at":"2026-11-30T10:00:01.000Z"}`)
 	r := NewCodexReader(home)
-	if got := r.Find("/home/dev/shop", "Format order dates | shop"); got != "" {
+	if got := r.Find("/home/dev/src/docs", "Format order dates | docs"); got != "" {
 		t.Errorf("two root threads share the name and cwd, got %q", got)
 	}
 }

@@ -146,6 +146,13 @@ func question(a herdr.Agent, epoch uint64, screen string, snap *transcript.Snaps
 				cwd = pd.Cwd
 			}
 			p.LedHere = pd.LedHere
+			if pd.Tool == "AskUserQuestion" {
+				// Codex's queued question shows no options on screen.
+				p.Question = pd.Question
+				for _, o := range pd.Options {
+					p.Options = append(p.Options, o.Label)
+				}
+			}
 			// The transcript knows only the last call. Trust its command
 			// only when the screen asks about that same command.
 			// agy's approval reads with Tool "Command"; matching its

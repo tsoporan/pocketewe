@@ -99,15 +99,21 @@ type Question struct {
 	// but nothing answers it without the app's own sheet in front of the
 	// person: no notification buttons.
 	ScreenOnly bool `json:"-"`
+	// Open are the keys that bring the question up before an option's
+	// digit is sent: Codex's question queued under its work (shift+left).
+	// The digit goes only once the screen shows it (Opened).
+	Open []string `json:"-"`
 }
 
 // Pending is what the transcript knows about the call waiting on the user.
 // Every field is optional.
 type Pending struct {
-	Command     string // the exact Bash command
-	Description string // the Bash call's description
-	Cwd         string // where it runs, already in display form (such as ~/api)
-	LedHere     string // the agent's latest words before it stopped
+	Command     string   // the exact Bash command
+	Description string   // the Bash call's description
+	Cwd         string   // where it runs, already in display form (such as ~/api)
+	LedHere     string   // the agent's latest words before it stopped
+	Question    string   // the question the agent asked with a tool, and its
+	Options     []string // option labels (Codex's request_user_input)
 }
 
 // RawOption is one numbered option as the screen shows it, with Claude
@@ -447,7 +453,18 @@ func bashCommand(between []string) string {
 // change and re-list the hub sees (see ID).
 func Build(paneID string, seq uint64, screen string, p Pending) Question {
 	s := Parse(screen)
+	var open []string
+	switch {
+	case s.Kind == KindUnknown && codexQueued(screen):
+		if qs, ok := codexAsk(p); ok {
+			s, open = qs, []string{codexOpenKey}
+		}
+	case s.Kind == KindAsk && p.Question != "" && s.Prompt == p.Question:
+		s.Options = dropCodexOther(s.Options, p.Options)
+		s.Dialog = nil // it holds Codex's ticking "Working (9s …)" line
+	}
 	q := Question{
+		Open:    open,
 		ID:      ID(paneID, seq, s),
 		Kind:    s.Kind,
 		Where:   p.Cwd,

@@ -116,10 +116,11 @@ func (c *Client) Focus(ctx context.Context, target string) error {
 // and pagedown were refused). This is the narrow set the app needs: Enter,
 // Esc, Ctrl-C, Tab, Space, Backspace, arrows, digits, and y and n for
 // prompts that take a letter; widen it only from keys herdr accepts.
+// shift+left (herdr 0.9.5, 2026-11-30) opens Codex's queued question.
 var validKeys = map[string]bool{
 	"esc": true, "escape": true, "enter": true, "ctrl+c": true,
 	"tab": true, "space": true, "backspace": true,
-	"up": true, "down": true, "left": true, "right": true,
+	"up": true, "down": true, "left": true, "right": true, "shift+left": true,
 	"y": true, "n": true,
 	"0": true, "1": true, "2": true, "3": true, "4": true,
 	"5": true, "6": true, "7": true, "8": true, "9": true,

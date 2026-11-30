@@ -536,6 +536,21 @@ func (s *wsHandler) answer(ctx context.Context, a answerArgs) *AckError {
 	if opt.Own {
 		return s.ownAnswer(ctx, a.paneID, q.ID, opt.Key, note)
 	}
+	if len(q.Open) > 0 {
+		// Codex's queued question: open it, and send the digit only once
+		// the screen shows the same question (a digit sent with the open
+		// key is lost).
+		if err := s.input.SendKeys(ctx, a.paneID, q.Open); err != nil {
+			var he *herdr.Error
+			if errors.As(err, &he) {
+				s.hub.ReleaseAnswer(a.paneID, q.ID)
+			}
+			return fromHerdr(err)
+		}
+		if e := s.waitScreen(ctx, a.paneID, func(screen string) bool { return answer.Opened(screen, *q) }); e != nil {
+			return fail(CodeStopped, "the question opened but didn't match, so no answer was sent; check the terminal")
+		}
+	}
 	if err := s.input.SendKeys(ctx, a.paneID, []string{opt.Key}); err != nil {
 		var he *herdr.Error
 		if errors.As(err, &he) {

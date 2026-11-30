@@ -94,6 +94,8 @@ type options struct {
 	// starts runs a start runner wired as main wires it, lining up into
 	// the queue (it implies queue).
 	starts bool
+	// codexHome is a Codex home to read Codex agents' threads from.
+	codexHome string
 }
 
 func start(t *testing.T) env { return startWith(t, options{}) }
@@ -120,6 +122,9 @@ func startWith(t *testing.T, o options) env {
 	}
 	client := herdr.NewClient(fake.Addr())
 	h := hub.New(client, "studio", transcripts)
+	if o.codexHome != "" {
+		h.SetReader("codex", transcript.NewCodexReader(o.codexHome))
+	}
 	if err := h.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
