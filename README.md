@@ -65,7 +65,7 @@ Something off? `herdr-pocket status` shows the service, the sign-in and the addr
 - **Line up the next task.** A message to a busy agent waits on the server and goes out when the agent is done.
 - **Start new agents** in any herdr workspace, with a task to begin on.
 - **The terminal is a tap away**, even in the middle of a question: as on the desktop, unwrapped (or wrapped, your choice), pinned to the bottom, with a key bar and a field to type into it.
-- **Tab names**, if you want them (`--name-tabs`): each herdr tab is named after its agent's session (Claude Code, Codex and Antigravity), while the tab still has a default name.
+- **Tab names**, if you want them (`--name-tabs`): each herdr tab is named after its agent's session (Claude Code, Codex and Antigravity), with a tag for the agent in front (`[cc]`, `[cdx]`, `[agy]`, `[grk]`), while the tab still has a default name. Tabs you named yourself are left alone.
 
 ## How it works
 

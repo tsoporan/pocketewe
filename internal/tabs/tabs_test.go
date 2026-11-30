@@ -29,20 +29,20 @@ func (f *fakeTabs) RenameTab(_ context.Context, id, label string) error {
 
 func TestOnce(t *testing.T) {
 	f := &fakeTabs{renamed: map[string]string{}, tabs: []herdr.Tab{
-		{TabID: "w1:t1", Label: "3"},              // herdr's default
-		{TabID: "w1:t2", Label: "deploy notes"},   // named by hand
-		{TabID: "w1:t3", Label: "fix-login"},      // its agent's name (started from the phone)
-		{TabID: "w1:t4", Label: "Same as before"}, // already its title
+		{TabID: "w1:t1", Label: "3"},                   // herdr's default
+		{TabID: "w1:t2", Label: "deploy notes"},        // named by hand
+		{TabID: "w1:t3", Label: "fix-login"},           // its agent's name (started from the phone)
+		{TabID: "w1:t4", Label: "[cc] Same as before"}, // already its label
 	}}
 	titles := []hub.TabTitle{
-		{TabID: "w1:t1", Title: "Rename the config loader"},
-		{TabID: "w1:t2", Title: "Something else"},
-		{TabID: "w1:t3", AgentName: "fix-login", Title: "Fix the login redirect"},
-		{TabID: "w1:t4", Title: "Same as before"},
+		{TabID: "w1:t1", Kind: "claude", Title: "Rename the config loader"},
+		{TabID: "w1:t2", Kind: "claude", Title: "Something else"},
+		{TabID: "w1:t3", Kind: "codex", AgentName: "fix-login", Title: "Fix the login redirect"},
+		{TabID: "w1:t4", Kind: "claude", Title: "Same as before"},
 	}
 	n := New(f, func() []hub.TabTitle { return titles }, t.Logf)
 	n.Once(t.Context())
-	want := map[string]string{"w1:t1": "Rename the config loader", "w1:t3": "Fix the login redirect"}
+	want := map[string]string{"w1:t1": "[cc] Rename the config loader", "w1:t3": "[cdx] Fix the login redirect"}
 	if len(f.renamed) != len(want) {
 		t.Fatalf("renamed %v, want %v", f.renamed, want)
 	}
@@ -56,7 +56,7 @@ func TestOnce(t *testing.T) {
 	titles[0].Title = "Config loader, round two"
 	f.renamed = map[string]string{}
 	n.Once(t.Context())
-	if f.renamed["w1:t1"] != "Config loader, round two" {
+	if f.renamed["w1:t1"] != "[cc] Config loader, round two" {
 		t.Errorf("follow-up rename %v", f.renamed)
 	}
 	f.tabs[0].Label = "mine"
@@ -68,12 +68,47 @@ func TestOnce(t *testing.T) {
 	}
 }
 
+// After a restart the namer has forgotten what it gave, but a label with
+// a kind's tag is its own: it follows the title. An untagged one is kept.
+func TestTaggedLabelIsOurs(t *testing.T) {
+	f := &fakeTabs{renamed: map[string]string{}, tabs: []herdr.Tab{
+		{TabID: "w1:t1", Label: "[agy] Old title"},
+		{TabID: "w1:t2", Label: "Old title"},
+	}}
+	titles := []hub.TabTitle{
+		{TabID: "w1:t1", Kind: "agy", Title: "New title"},
+		{TabID: "w1:t2", Kind: "agy", Title: "New title"},
+	}
+	New(f, func() []hub.TabTitle { return titles }, t.Logf).Once(t.Context())
+	if len(f.renamed) != 1 || f.renamed["w1:t1"] != "[agy] New title" {
+		t.Errorf("renamed %v", f.renamed)
+	}
+}
+
+func TestKindLabel(t *testing.T) {
+	for _, c := range []struct{ kind, title, want string }{
+		{"claude", "Short", "[cc] Short"},
+		{"codex", "Short", "[cdx] Short"},
+		{"agy", "Short", "[agy] Short"},
+		{"grok", "Short", "[grk] Short"},
+		{"pi", "Short", "Short"}, // no tag for a kind without one
+		{"codex", "Database migration plan for the release", "[cdx] Database migration plan…"},
+	} {
+		if got := KindLabel(c.kind, c.title); got != c.want {
+			t.Errorf("KindLabel(%q, %q) = %q, want %q", c.kind, c.title, got, c.want)
+		}
+		if n := len([]rune(KindLabel(c.kind, c.title))); n > maxLabel+6 {
+			t.Errorf("%q: %d runes", c.title, n)
+		}
+	}
+}
+
 func TestLabel(t *testing.T) {
 	for in, want := range map[string]string{
 		"Short":         "Short",
 		"  Two\nlines ": "Two lines",
-		"Database migration plan for the release":  "Database migration…",
-		"Averyveryverylongsinglewordwithoutspaces": "Averyveryverylongsingle…",
+		"Database migration plan for the release":  "Database migration plan…",
+		"Averyveryverylongsinglewordwithoutspaces": "Averyveryverylongsingleword…",
 	} {
 		if got := Label(in); got != want {
 			t.Errorf("Label(%q) = %q, want %q", in, got, want)

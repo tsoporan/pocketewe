@@ -10,6 +10,7 @@ import (
 type TabTitle struct {
 	TabID     string
 	AgentName string // herdr's agent name, "" when unnamed
+	Kind      string // herdr's agent kind, such as "claude"
 	Title     string
 }
 
@@ -54,7 +55,7 @@ func (h *Hub) TabTitles() []TabTitle {
 			continue
 		}
 		seen[a.TabID] = true
-		out = append(out, TabTitle{TabID: a.TabID, AgentName: a.Name, Title: title})
+		out = append(out, TabTitle{TabID: a.TabID, AgentName: a.Name, Kind: a.Agent, Title: title})
 	}
 	return out
 }

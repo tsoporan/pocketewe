@@ -6,6 +6,11 @@
 // default (the tab's number), the name of the agent in it (what a tab
 // started from the phone is called), or the name this package last gave
 // it. A tab someone renamed by hand keeps its name.
+//
+// A label starts with a short tag for the agent's kind ([cc] Claude Code,
+// [cdx] Codex, [agy] agy, [grk] Grok), so the bar shows who is in each tab.
+// A label that starts with a tag counts as this package's own, also after a
+// restart.
 package tabs
 
 import (
@@ -19,13 +24,20 @@ import (
 	"github.com/tsoporan/herdr-pocket/internal/hub"
 )
 
-// maxLabel is a label's length in runes: every tab shares one bar.
-const maxLabel = 24
+// maxLabel is a title's length in runes in a label, before the kind's tag:
+// every tab shares one bar.
+const maxLabel = 28
 
 // every is how often the tabs are checked.
 const every = 5 * time.Second
 
 var defaultLabel = regexp.MustCompile(`^[0-9]+$`)
+
+// kindTags are the label tags, by herdr agent kind.
+var kindTags = map[string]string{"claude": "[cc]", "codex": "[cdx]", "agy": "[agy]", "grok": "[grk]"}
+
+// tagged matches a label that starts with one of kindTags.
+var tagged = regexp.MustCompile(`^\[(cc|cdx|agy|grk)\] `)
 
 // Herdr is what the namer calls.
 type Herdr interface {
@@ -79,11 +91,12 @@ func (n *Namer) Once(ctx context.Context) {
 	}
 	for _, tt := range titles {
 		current, ok := labels[tt.TabID]
-		want := Label(tt.Title)
+		want := KindLabel(tt.Kind, tt.Title)
 		if !ok || want == "" || current == want {
 			continue
 		}
-		if !defaultLabel.MatchString(current) && current != n.given[tt.TabID] && (tt.AgentName == "" || current != tt.AgentName) {
+		ours := defaultLabel.MatchString(current) || current == n.given[tt.TabID] || tagged.MatchString(current)
+		if !ours && (tt.AgentName == "" || current != tt.AgentName) {
 			continue // named by hand
 		}
 		if err := n.herdr.RenameTab(ctx, tt.TabID, want); err != nil {
@@ -94,6 +107,21 @@ func (n *Namer) Once(ctx context.Context) {
 		}
 		n.given[tt.TabID] = want
 	}
+}
+
+// KindLabel is the label for a title of an agent of kind: its tag, a space
+// and the title cut as Label cuts it. A kind without a tag gets the title
+// alone.
+func KindLabel(kind, title string) string {
+	tag, ok := kindTags[kind]
+	l := Label(title)
+	if !ok {
+		return l
+	}
+	if l == "" {
+		return ""
+	}
+	return tag + " " + l
 }
 
 // Label shortens a title to a tab label: one line, at most maxLabel runes,
