@@ -464,6 +464,13 @@ func Build(paneID string, seq uint64, screen string, p Pending) Question {
 		// them), without "Other", and no Dialog (it holds Codex's ticking
 		// "Working (9s …)" line).
 		s, _ = codexAsk(p)
+	case s.Kind == KindAsk && codexDialog(screen):
+		// Codex's dialog for a question the session doesn't name as
+		// pending (the second of two): the screen's options.
+		s.Dialog = nil
+		if n := len(s.Options); n > 1 && s.Options[n-1].Label == "Other" {
+			s.Options = s.Options[:n-1]
+		}
 	}
 	q := Question{
 		Open:    open,

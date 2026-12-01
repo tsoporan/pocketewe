@@ -51,6 +51,17 @@ func codexQueued(screen string) bool {
 	return false
 }
 
+// codexDialog reports whether the screen shows Codex's open question
+// dialog, by its footer.
+func codexDialog(screen string) bool {
+	for _, l := range strings.Split(screen, "\n") {
+		if t := strings.TrimSpace(l); strings.HasPrefix(t, "enter submit") && strings.HasSuffix(t, "shift+→ main prompt") {
+			return true
+		}
+	}
+	return false
+}
+
 // codexAsk is the question the session says is queued, as the open dialog
 // numbers it.
 func codexAsk(p Pending) (Screen, bool) {

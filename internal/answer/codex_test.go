@@ -124,3 +124,22 @@ func TestAgyQuestionTitle(t *testing.T) {
 		t.Fatalf("question %+v", q)
 	}
 }
+
+// The second of two questions opens after the first is answered, while the
+// session's pending question is still the first: the screen's options,
+// without "Other", and an id that doesn't tick with "Working (9s …)".
+func TestCodexSecondQuestion(t *testing.T) {
+	first := Pending{Question: "Which runner?", Options: []string{"pytest", "unittest"}}
+	screen := fixture(t, "testdata/codex-question.txt")
+	q := Build("w1:p8", 3, screen, first)
+	if q.Kind != KindAsk || q.Title != "Should add() in calc.py also accept strings?" {
+		t.Fatalf("question %+v", q)
+	}
+	if got := labels(q); !slices.Equal(got, []string{"1=Yes", "2=No"}) {
+		t.Errorf("options %v", got)
+	}
+	later := strings.Replace(screen, "Working (9s", "Working (12s", 1)
+	if Build("w1:p8", 3, later, first).ID != q.ID {
+		t.Error("the id changed with the clock")
+	}
+}
