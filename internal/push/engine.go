@@ -279,7 +279,7 @@ func (s *Service) step(ctx context.Context) time.Time {
 			// every step.
 			sl.markAlerted(a)
 			sl.lastAlert = now
-			jobs = append(jobs, job{subID: r.ID, endpoint: r.Endpoint, keys: r.Keys, msg: alertMessage(a), agent: a, who: r.who()})
+			jobs = append(jobs, job{subID: r.ID, endpoint: r.Endpoint, keys: r.Keys, msg: alertMessage(a, s.canView(r.who())), agent: a, who: r.who()})
 		}
 	}
 

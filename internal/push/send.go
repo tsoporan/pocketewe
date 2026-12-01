@@ -92,11 +92,13 @@ func withWorkspace(words, workspace string) string {
 	return words + " · " + workspace
 }
 
-func alertMessage(a Agent) message {
+// alertMessage is a's alert. show lets the body carry what the agent said
+// (Service.canView).
+func alertMessage(a Agent, show bool) message {
 	m := message{Kind: kindBlocked, Tag: agentTag(a.PaneID), Title: agentTitle(a), URL: agentURL(a.PaneID)}
 	if a.Status == statusDone {
 		m.Kind, m.Body = kindDone, withWorkspace("Finished", a.Workspace)
-		if a.Said != "" {
+		if show && a.Said != "" {
 			m.Body = a.Said
 		}
 	} else {

@@ -130,7 +130,14 @@ type Config struct {
 	// buttons; the alert still goes.
 	Question func(ctx context.Context, paneID string) (*answer.Question, error)
 	CanAct   func(Who) bool
+	// CanView says whether a subscription's identity may see what an agent
+	// asks or said now (a controller or a reader). Only then does a body
+	// carry the command, the question or the last words; nil means never.
+	CanView func(Who) bool
 }
+
+// canView is CanView, false without it.
+func (s *Service) canView(w Who) bool { return s.cfg.CanView != nil && s.cfg.CanView(w) }
 
 // record is one stored subscription. ID is a hash of the endpoint.
 type record struct {

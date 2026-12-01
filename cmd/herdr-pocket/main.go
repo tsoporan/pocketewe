@@ -359,6 +359,10 @@ func runDev(ctx context.Context, addr, socketFlag, host string, extraOrigins, cl
 	if err != nil {
 		return err
 	}
+	canView, err := server.CanView(cfg)
+	if err != nil {
+		return err
+	}
 	h := hub.New(client, host, transcript.NewReader(claudeDirs...))
 	if opts.agyHome != "" {
 		h.SetReader("agy", transcript.NewAgyReader(opts.agyHome))
@@ -368,7 +372,7 @@ func runDev(ctx context.Context, addr, socketFlag, host string, extraOrigins, cl
 	}
 	// Push works in --dev, with its keys and subscriptions in the dev state
 	// dir. A Chrome page on loopback can subscribe, so its pushes are real.
-	pusher, err := push.Open(opts.stateDir, push.Config{Origin: devPushOrigin, Logf: log.Printf, Question: h.Question, CanAct: canAct})
+	pusher, err := push.Open(opts.stateDir, push.Config{Origin: devPushOrigin, Logf: log.Printf, Question: h.Question, CanAct: canAct, CanView: canView})
 	if err != nil {
 		return err
 	}

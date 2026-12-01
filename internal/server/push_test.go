@@ -111,6 +111,7 @@ func startPush(t *testing.T, stateDir string, now func() time.Time, hooks push.C
 		Settle:     50 * time.Millisecond,
 		Question:   hooks.Question,
 		CanAct:     hooks.CanAct,
+		CanView:    hooks.CanView,
 	})
 	if err != nil {
 		t.Fatal(err)

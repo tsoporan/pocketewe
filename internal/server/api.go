@@ -143,6 +143,25 @@ func writeAnswer(w http.ResponseWriter, e *AckError, status int) {
 	}
 }
 
+// CanView returns the push engine's CanView hook (push.Config.CanView) for
+// cfg's access rules: whether a subscription's owner may still see the app
+// (a controller or a reader), so its pushes may carry what agents ask and
+// say. A subscription not yet identified (push.Service.Identify) gets the
+// plain text.
+func CanView(cfg Config) (func(push.Who) bool, error) {
+	a, err := newAccess(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return func(w push.Who) bool {
+		if w.UserID == 0 && len(w.Tags) == 0 {
+			return false
+		}
+		_, ok := a.role(tailnet.Peer{Login: w.Login, Node: w.Node, UserID: w.UserID, Tags: w.Tags})
+		return ok
+	}, nil
+}
+
 // CanAct returns the push engine's CanAct hook (push.Config.CanAct) for
 // cfg's access rules: whether a subscription's owner may answer from a
 // notification, that is, is a controller of a server that isn't read-only.

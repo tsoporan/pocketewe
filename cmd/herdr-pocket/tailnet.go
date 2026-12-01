@@ -134,6 +134,10 @@ func runTailnet(ctx context.Context, o tailnetOptions) error {
 	if err != nil {
 		return err
 	}
+	canView, err := server.CanView(cfg)
+	if err != nil {
+		return err
+	}
 	h := hub.New(client, host, transcript.NewReader(o.claudeDirs...))
 	if o.agyHome != "" {
 		h.SetReader("agy", transcript.NewAgyReader(o.agyHome))
@@ -141,7 +145,7 @@ func runTailnet(ctx context.Context, o tailnetOptions) error {
 	if o.codexHome != "" {
 		h.SetReader("codex", transcript.NewCodexReader(o.codexHome))
 	}
-	pusher, err := push.Open(o.stateDir, push.Config{Origin: origin, Logf: log.Printf, Question: h.Question, CanAct: canAct})
+	pusher, err := push.Open(o.stateDir, push.Config{Origin: origin, Logf: log.Printf, Question: h.Question, CanAct: canAct, CanView: canView})
 	if err != nil {
 		return err
 	}

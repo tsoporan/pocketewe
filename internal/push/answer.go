@@ -74,9 +74,16 @@ func (s *Service) addAnswers(ctx context.Context, jobs []job) {
 		return
 	}
 	var want []int
+	act := make([]bool, len(jobs))  // may carry buttons
+	view := make([]bool, len(jobs)) // may carry the question as its body
 	panes := map[string]bool{}
 	for i, j := range jobs {
-		if j.msg.Kind == kindBlocked {
+		if j.msg.Kind != kindBlocked {
+			continue
+		}
+		act[i] = s.cfg.CanAct != nil && s.cfg.CanAct(j.who)
+		view[i] = s.canView(j.who)
+		if act[i] || view[i] {
 			want = append(want, i)
 			panes[j.agent.PaneID] = true
 		}
@@ -118,11 +125,11 @@ wait:
 	for _, i := range want {
 		j := &jobs[i]
 		q := questions[j.agent.PaneID]
-		if body := questionBody(q); body != "" {
+		if body := questionBody(q); body != "" && view[i] {
 			j.msg.Body = body
 		}
 		allow, deny, ok := NotifyKeys(q)
-		if !ok || s.cfg.CanAct == nil || !s.cfg.CanAct(j.who) {
+		if !ok || !act[i] {
 			continue
 		}
 		j.msg.Answer = &answerKeys{PaneID: j.agent.PaneID, QuestionID: q.ID, Allow: allow, Deny: deny}

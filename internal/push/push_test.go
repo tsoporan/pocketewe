@@ -326,20 +326,34 @@ func TestDoneOnlyWhenEnabled(t *testing.T) {
 	}
 }
 
-// A Finished push says what the agent said last, when its session is read.
+// A Finished push says what the agent said last, when its session is read,
+// to someone who may view the app; others get the plain body.
 func TestDoneCarriesWhatItSaid(t *testing.T) {
-	r := newRig(t)
-	d := newDevice(t, "dev-on")
-	set := noDesk()
-	set.Done = true
-	r.subscribe(d, set)
-	r.svc.Observe(nil)
-	a := with(blocked(0), "done", 2)
-	a.Said = "Added formatOrderDate in src/dates.ts, with tests."
-	r.svc.Observe([]Agent{a})
-	got := r.decode(d, r.at(3*time.Second))
-	if len(got) != 1 || got[0].msg.Body != a.Said {
-		t.Fatalf("pushes %+v", got)
+	for _, tc := range []struct {
+		name    string
+		canView func(Who) bool
+		body    string
+	}{
+		{"a viewer", func(w Who) bool { return w.Login == owner }, "Added formatOrderDate in src/dates.ts, with tests."},
+		{"no longer allowed", func(Who) bool { return false }, "Finished · orchard"},
+		{"no hook", nil, "Finished · orchard"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := viewRig(t, nil, nil, tc.canView)
+			d := newDevice(t, "dev-on")
+			set := noDesk()
+			set.Done = true
+			r.subscribe(d, set)
+			r.svc.Identify(owner, "phone", 1001, nil)
+			r.svc.Observe(nil)
+			a := with(blocked(0), "done", 2)
+			a.Said = "Added formatOrderDate in src/dates.ts, with tests."
+			r.svc.Observe([]Agent{a})
+			got := r.decode(d, r.at(3*time.Second))
+			if len(got) != 1 || got[0].msg.Body != tc.body {
+				t.Fatalf("pushes %+v, want body %q", got, tc.body)
+			}
+		})
 	}
 }
 

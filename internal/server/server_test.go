@@ -161,7 +161,11 @@ func startWith(t *testing.T, o options) env {
 		if err != nil {
 			t.Fatal(err)
 		}
-		svc, sink = startPush(t, stateDir, o.pushNow, push.Config{Question: h.Question, CanAct: canAct})
+		canView, err := server.CanView(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		svc, sink = startPush(t, stateDir, o.pushNow, push.Config{Question: h.Question, CanAct: canAct, CanView: canView})
 		h.SetPusher(svc)
 		cfg.Push = svc
 	}

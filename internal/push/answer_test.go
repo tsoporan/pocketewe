@@ -22,11 +22,21 @@ func bashQuestion() *answer.Question {
 	}}
 }
 
-// answerRig is a rig whose Service has the answer hooks.
+// answerRig is a rig whose Service has the answer hooks; the owner (and,
+// with a question hook, anyone CanAct turns down: a reader) may view.
 func answerRig(t *testing.T, question func(context.Context, string) (*answer.Question, error), canAct func(Who) bool) *rig {
 	t.Helper()
+	var canView func(Who) bool
+	if question != nil {
+		canView = func(w Who) bool { return w.Login == owner }
+	}
+	return viewRig(t, question, canAct, canView)
+}
+
+func viewRig(t *testing.T, question func(context.Context, string) (*answer.Question, error), canAct, canView func(Who) bool) *rig {
+	t.Helper()
 	r := newRig(t)
-	svc, err := Open(t.TempDir(), Config{Origin: testOrigin, HTTPClient: r.ps.client(), Now: r.clk.Now, Logf: r.logs.Logf, Question: question, CanAct: canAct})
+	svc, err := Open(t.TempDir(), Config{Origin: testOrigin, HTTPClient: r.ps.client(), Now: r.clk.Now, Logf: r.logs.Logf, Question: question, CanAct: canAct, CanView: canView})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,6 +113,17 @@ func TestNoAnswerKeys(t *testing.T) {
 				t.Errorf("payload %+v, want body %q", got.msg, tc.body)
 			}
 		})
+	}
+}
+
+// Someone who may no longer view the app (CanView false, or never
+// identified) gets the plain body, not the command.
+func TestNoTextWithoutView(t *testing.T) {
+	q := func(context.Context, string) (*answer.Question, error) { return bashQuestion(), nil }
+	r := viewRig(t, q, ownerOnly, func(Who) bool { return false })
+	got := alertOnce(t, r, newDevice(t, "dev-a"))
+	if got.msg.Body != "Asks you a question · orchard. Tap to answer." {
+		t.Errorf("payload %+v", got.msg)
 	}
 }
 
