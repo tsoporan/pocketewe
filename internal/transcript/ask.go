@@ -44,7 +44,7 @@ var (
 		`once you(?:'ve| have)? (?:answer|decide|confirm|approve)|when you're happy|unless you want|` +
 		`if (?:that|this|it)(?:'s| is| looks) right|if you want,? i(?:'ll| can| will)|` +
 		`i can (?:also )?(?:\S+ ){0,12}?(?:next|now|later|first|if you (?:want|like|'d like))` +
-		`)`)
+		`)\b`)
 	// choiceCue marks the line that introduces or follows a list of choices.
 	// A yes/no question such as "Should I open both PRs?" is no cue: a list
 	// above it is what it will do, not a choice.

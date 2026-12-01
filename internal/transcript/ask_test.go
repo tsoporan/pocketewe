@@ -15,6 +15,7 @@ func TestReadAsk(t *testing.T) {
 		options []string
 	}{
 		{"plain report", "The tests pass and the branch is pushed.\n\nNothing else is open.", false, nil},
+		{"answers echoed back", "Here are your answers:\n\n1. Should it accept strings? **No**\n2. Which runner? **pytest**\n\nNo files were changed.", false, nil},
 		{"question last", "The fix is in.\n\nWant me to open the PR?", true, nil},
 		{"question then a status line", "Should I merge it now?\n\nThe preview is still up.", true, nil},
 		{"decision without a question mark", "Both checks are green.\n\nPR #12 needs your merge OK.", true, nil},
