@@ -300,30 +300,44 @@ func NewCodexReader(home string) *Reader {
 		decoder: newCodexDecoder,
 		title:   func(id string) string { return idx.load()[id] },
 		findPane: func(cwd, title string) string {
-			i := strings.LastIndex(title, " | ")
-			if i <= 0 || cwd == "" {
+			// "<thread name> | <dir>", and while it waits on the person
+			// "[ . ] Action Required | <thread name> | <dir>": try the name
+			// with leading segments dropped, longest first.
+			parts := strings.Split(title, " | ")
+			if len(parts) < 2 || cwd == "" {
 				return ""
 			}
-			name := strings.TrimSpace(title[:i])
-			match := ""
-			for id, n := range idx.load() {
-				if n != name || !sessionRe.MatchString(id) {
+			names := idx.load()
+			for k := 0; k < len(parts)-1; k++ {
+				name := strings.TrimSpace(strings.Join(parts[k:len(parts)-1], " | "))
+				if name == "" {
 					continue
 				}
-				p, _, err := find(id)
-				if err != nil {
-					continue
+				match, n := "", 0
+				for id, tn := range names {
+					if tn != name || !sessionRe.MatchString(id) {
+						continue
+					}
+					p, _, err := find(id)
+					if err != nil {
+						continue
+					}
+					src, dir := codexMeta(p)
+					if src != "user" || filepath.Clean(dir) != filepath.Clean(cwd) {
+						continue
+					}
+					match, n = id, n+1
 				}
-				src, dir := codexMeta(p)
-				if src != "user" || filepath.Clean(dir) != filepath.Clean(cwd) {
+				switch n {
+				case 1:
+					return match
+				case 0:
 					continue
-				}
-				if match != "" {
+				default:
 					return "" // two threads fit: don't guess
 				}
-				match = id
 			}
-			return match
+			return ""
 		},
 	}
 }

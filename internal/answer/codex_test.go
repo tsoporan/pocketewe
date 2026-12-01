@@ -36,6 +36,14 @@ func TestCodexQueuedQuestion(t *testing.T) {
 	if Build("w1:p8", 3, later, sessionAsk).ID != q.ID {
 		t.Error("the id changed with the clock")
 	}
+	// After a few seconds the queued line shows how long it has waited.
+	timed := strings.Replace(screen, "? 1 question\n", "? 1 question · 15s\n", 1)
+	if timed == screen {
+		t.Fatal("fixture changed")
+	}
+	if q := Build("w1:p8", 3, timed, sessionAsk); q.Kind != KindAsk || q.ID != Build("w1:p8", 3, strings.Replace(timed, "15s", "16s", 1), sessionAsk).ID {
+		t.Errorf("with its timer: %+v", q)
+	}
 
 	// Without the session's question it stays unknown: the screen alone
 	// doesn't say the options.

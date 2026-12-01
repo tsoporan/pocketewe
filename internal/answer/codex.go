@@ -23,7 +23,9 @@ import (
 
 const codexOpenKey = "shift+left"
 
-var codexQueuedRe = regexp.MustCompile(`^\? \d+ questions?$`)
+// codexQueuedRe matches "? 1 question", and "? 1 question · 15s" once it
+// has waited a few seconds.
+var codexQueuedRe = regexp.MustCompile(`^\? \d+ questions?( · \S+)?$`)
 
 // codexQueued reports whether the screen shows Codex's queued question.
 func codexQueued(screen string) bool {

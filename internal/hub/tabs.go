@@ -43,9 +43,11 @@ func (h *Hub) TabTitles() []TabTitle {
 			case "claude":
 				title = a.TerminalTitleStripped
 			case "codex":
+				// "<thread name> | <dir>", with "[ . ] Action Required | "
+				// in front while it waits on the person.
 				title = a.TerminalTitleStripped
-				if i := strings.LastIndex(title, " | "); i > 0 {
-					title = title[:i]
+				if parts := strings.Split(title, " | "); len(parts) >= 2 {
+					title = parts[len(parts)-2]
 				}
 			}
 			// Other kinds' terminal titles haven't been seen; one that shows

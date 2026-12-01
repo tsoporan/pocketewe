@@ -59,3 +59,29 @@ func TestCodexReadByTitle(t *testing.T) {
 		t.Errorf("line %q, want it from the thread", line)
 	}
 }
+
+// A Codex tab with no thread found is named from its terminal title, also
+// while Codex puts "[ . ] Action Required" in front.
+func TestCodexTabTitleWhileWaiting(t *testing.T) {
+	fx := fakeherdr.Studio()
+	a := codexAgent(&fx, "[ . ] Action Required | Draft the notes | docs", herdr.StatusBlocked)
+	a.TabID = "w1:t9"
+	fx.Agents[len(fx.Agents)-1].TabID = a.TabID // its own tab
+	h := newHub(fakeWith(t, fx))
+	if err := h.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for !h.Has(a.PaneID) && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	for _, tt := range h.TabTitles() {
+		if tt.TabID == a.TabID {
+			if tt.Title != "Draft the notes" {
+				t.Errorf("title %q", tt.Title)
+			}
+			return
+		}
+	}
+	t.Errorf("no title for tab %s", a.TabID)
+}

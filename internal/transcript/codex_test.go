@@ -136,6 +136,8 @@ func TestCodexFind(t *testing.T) {
 	}{
 		// The root thread, not the Guardian thread that shares its name.
 		{"/home/dev/src/docs", "Format order dates | docs", codexSession},
+		// Waiting on the person, Codex puts its state in front.
+		{"/home/dev/src/docs", "[ . ] Action Required | Format order dates | docs", codexSession},
 		{"/home/dev/other", "Format order dates | other", ""},
 		{"/home/dev/src/docs", "docs", ""}, // not named yet
 		{"/home/dev/src/docs", "Something else | docs", ""},
