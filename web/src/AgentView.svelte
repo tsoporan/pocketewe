@@ -130,8 +130,10 @@
     lastPrompt;
     messageOpen = false;
   });
-  // Start fresh: a finished or idle transcript agent, controllers only.
-  const canClear = $derived(!reader && !terminalSource && (status === "done" || status === "idle"));
+  // Start fresh: a finished or idle Claude Code agent read from its
+  // transcript, controllers only. Other kinds' commands differ (Codex's /new
+  // asks where to run first), so they don't get the row.
+  const canClear = $derived(!reader && !terminalSource && agent.agent === "claude" && (status === "done" || status === "idle"));
   let confirmClear = $state(false);
   // The sheet goes if the agent stops being done or idle while it's open.
   $effect(() => {
