@@ -73,3 +73,38 @@ func TestCodexOpened(t *testing.T) {
 		t.Error("different options")
 	}
 }
+
+var longAsk = Pending{
+	Question: "Before I change the date helper, should the receipts page, the invoice emails and the monthly export all switch to the new ISO format in this same change, or should I leave the export alone?",
+	Options: []string{
+		"Switch all three of them in this change, including the monthly export that finance reads",
+		"Switch the receipts page and invoice emails now, and leave the monthly export for a later change",
+	},
+}
+
+// A question and options that wrap on screen still match the session's.
+func TestCodexLongQuestion(t *testing.T) {
+	queued := Build("w1:p8", 3, fixture(t, "testdata/codex-queued.txt"), longAsk)
+	if queued.Kind != KindAsk || queued.Open == nil {
+		t.Fatalf("queued %+v", queued)
+	}
+	for _, f := range []string{"testdata/codex-long.txt", "testdata/codex-long-narrow.txt"} {
+		screen := fixture(t, f)
+		if !Opened(screen, queued) {
+			t.Errorf("%s: not seen as the queued question opened", f)
+		}
+		q := Build("w1:p8", 3, screen, longAsk)
+		if q.Kind != KindAsk || q.Title != longAsk.Question {
+			t.Errorf("%s: open question %+v", f, q)
+		}
+		if got := labels(q); !slices.Equal(got, []string{"1=" + longAsk.Options[0], "2=" + longAsk.Options[1]}) {
+			t.Errorf("%s: options %q", f, got)
+		}
+	}
+	// Another question that happens to end the same way isn't it.
+	other := longAsk
+	other.Options = []string{"Switch all three", "Leave it"}
+	if Opened(fixture(t, "testdata/codex-long.txt"), Build("w1:p8", 3, fixture(t, "testdata/codex-queued.txt"), other)) {
+		t.Error("matched different options")
+	}
+}

@@ -57,31 +57,41 @@ func codexAsk(p Pending) (Screen, bool) {
 	return s, true
 }
 
-// dropCodexOther leaves out Codex's "Other" row, which takes a typed
-// answer, when the rows before it are the session's options.
-func dropCodexOther(opts []RawOption, want []string) []RawOption {
-	if len(want) == 0 || len(opts) != len(want)+1 || opts[len(want)].Label != "Other" {
-		return opts
-	}
-	for i, l := range want {
-		if opts[i].Label != l {
-			return opts
-		}
-	}
-	return opts[:len(want)]
+// fold is text as compared across a screen's line breaks: single spaces,
+// no trailing "…".
+func fold(s string) string {
+	return strings.Join(strings.Fields(strings.TrimSuffix(strings.TrimSpace(s), "…")), " ")
 }
 
-// Opened reports whether screen shows q's question opened: the same prompt
-// and options, each under the same key.
-func Opened(screen string, q Question) bool {
-	s := Parse(screen)
-	if s.Kind != KindAsk || s.Prompt != q.Title || len(s.Options) < len(q.Options) {
+// codexMatch reports whether a parsed screen shows Codex's open dialog for
+// the session's question p. The screen keeps only the question's last
+// line as the prompt, and wraps or cuts long options, so the prompt must
+// end the question and each option (its label and wrapped lines) start
+// the session's option under the same key. Only Codex's "Other" may follow.
+func codexMatch(s Screen, p Pending) bool {
+	if s.Kind != KindAsk || p.Question == "" || len(p.Options) == 0 || len(s.Options) < len(p.Options) {
 		return false
 	}
-	for i, o := range q.Options {
-		if s.Options[i].Key != o.Key || s.Options[i].Label != o.Label {
+	if pr := fold(s.Prompt); pr == "" || !strings.HasSuffix(fold(p.Question), pr) {
+		return false
+	}
+	for i, want := range p.Options {
+		o := s.Options[i]
+		got := fold(o.Label + " " + strings.Join(o.Detail, " "))
+		if o.Key != strconv.Itoa(i+1) || got == "" || !strings.HasPrefix(fold(want), got) {
 			return false
 		}
 	}
-	return true
+	extra := s.Options[len(p.Options):]
+	return len(extra) == 0 || (len(extra) == 1 && extra[0].Label == "Other")
+}
+
+// Opened reports whether screen shows q, a queued Codex question (Open),
+// opened: its question and options, each under the same key.
+func Opened(screen string, q Question) bool {
+	p := Pending{Question: q.Title}
+	for _, o := range q.Options {
+		p.Options = append(p.Options, o.Label)
+	}
+	return codexMatch(Parse(screen), p)
 }

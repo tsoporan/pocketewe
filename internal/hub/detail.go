@@ -146,8 +146,9 @@ func question(a herdr.Agent, epoch uint64, screen string, snap *transcript.Snaps
 				cwd = pd.Cwd
 			}
 			p.LedHere = pd.LedHere
-			if pd.Tool == "AskUserQuestion" {
-				// Codex's queued question shows no options on screen.
+			if a.Agent == "codex" && pd.Tool == "AskUserQuestion" {
+				// Codex's queued question shows no options on screen, and
+				// its open one wraps them.
 				p.Question = pd.Question
 				for _, o := range pd.Options {
 					p.Options = append(p.Options, o.Label)

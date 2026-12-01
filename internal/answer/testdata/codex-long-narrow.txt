@@ -1,0 +1,49 @@
+
+
+• I’ll wait for your choice.
+
+? Which name do you prefer for the function?
+
+  • add
+  • plus
+
+
+↪ Re: Which name do you prefer for the function?
+
+  add
+
+
+• add
+
+  Worked for 12s • 5:49 PM
+
+
+› Use request_user_input to ask me one multiple-choice question, exactly: title 'Before I change the date helper, should the
+  receipts page, the invoice emails and the monthly export all switch to the new ISO format in this same change, or should I
+  leave the export alone?' with options 'Switch all three of them in this change, including the monthly export that finance
+  reads' and 'Switch the receipts page and invoice emails now, and leave the monthly export for a later change'. Wait for my
+  answer, then repeat it. Change no files.
+
+
+• I’ll wait for your choice.
+
+? Before I change the date helper, should the receipts page, the invoice emails and the monthly export all switch to the new ISO
+  format in this same change, or should I leave the export alone?
+
+  • Switch all three of them in this change, including the monthly export that finance reads
+  • Switch the receipts page and invoice emails now, and leave the monthly export for a later change
+
+• Working (6s • esc to interrupt)
+
+• Queued follow-up inputs
+
+
+  Before I change the date helper, should the receipts page, the invoice emails and the monthly export all switch to the new
+  ISO format in this same change, or should I leave the export alone?
+
+  › 1. Switch all three of them in this change, including the
+       monthly export that finance reads
+    2. Switch the receipts page and invoice emails now, and leave the monthly export for a later change
+    3. Other
+
+  enter submit   ^] skip   shift+→ main prompt

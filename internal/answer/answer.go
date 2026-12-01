@@ -459,9 +459,11 @@ func Build(paneID string, seq uint64, screen string, p Pending) Question {
 		if qs, ok := codexAsk(p); ok {
 			s, open = qs, []string{codexOpenKey}
 		}
-	case s.Kind == KindAsk && p.Question != "" && s.Prompt == p.Question:
-		s.Options = dropCodexOther(s.Options, p.Options)
-		s.Dialog = nil // it holds Codex's ticking "Working (9s …)" line
+	case codexMatch(s, p):
+		// Open: the session's words, whole (the screen wraps and cuts
+		// them), without "Other", and no Dialog (it holds Codex's ticking
+		// "Working (9s …)" line).
+		s, _ = codexAsk(p)
 	}
 	q := Question{
 		Open:    open,
