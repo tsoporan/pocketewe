@@ -497,7 +497,7 @@ func Build(paneID string, seq uint64, screen string, p Pending) Question {
 			q.Title = s.Prompt
 		}
 	default:
-		q.Title = s.Prompt
+		q.Title = agyCounter.ReplaceAllString(s.Prompt, "")
 		if s.Review != nil {
 			q.Title = "Send these answers?"
 		}

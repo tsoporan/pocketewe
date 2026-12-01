@@ -23,6 +23,11 @@ import (
 
 const codexOpenKey = "shift+left"
 
+// agyCounter is the "Question 1/2: " agy's ask_question puts before each
+// question (agy 1.5.20, 2026-11-30): a digit answers it and moves to the
+// next; the last one's digit submits them all.
+var agyCounter = regexp.MustCompile(`^Question \d+/\d+: `)
+
 // codexQueuedRe matches "? 1 question", and "? 1 question · 15s" once it
 // has waited a few seconds.
 var codexQueuedRe = regexp.MustCompile(`^\? \d+ questions?( · \S+)?$`)

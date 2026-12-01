@@ -116,3 +116,11 @@ func TestCodexLongQuestion(t *testing.T) {
 		t.Error("matched different options")
 	}
 }
+
+// agy numbers its questions in the prompt; the sheet's title is the question.
+func TestAgyQuestionTitle(t *testing.T) {
+	q := Build("w1:p9", 1, fixture(t, "testdata/agy-question.txt"), Pending{})
+	if q.Kind != KindAsk || q.Title != "Should add() in calc.py accept strings?" {
+		t.Fatalf("question %+v", q)
+	}
+}

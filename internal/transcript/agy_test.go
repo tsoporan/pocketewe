@@ -119,3 +119,27 @@ func TestAgyNonStringArgs(t *testing.T) {
 		t.Errorf("pending %+v, want the run_command still open", p)
 	}
 }
+
+// agy wraps a typed prompt in <USER_REQUEST> with metadata after it, and
+// asks with ask_question, whose questions arg is a JSON-encoded list.
+func TestAgyPromptAndQuestion(t *testing.T) {
+	d := newAgyDecoder()
+	lines := []string{
+		`{"step_index":1,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2026-11-20T15:00:00Z","content":"<USER_REQUEST>\nAsk me which runner.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-20T10:00:00-05:00.\n</ADDITIONAL_METADATA>"}`,
+		`{"step_index":2,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-11-20T15:00:01Z","tool_calls":[{"name":"ask_question","args":{"questions":"\"[{\\\"is_multi_select\\\":false,\\\"options\\\":[\\\"pytest\\\",\\\"unittest\\\"],\\\"question\\\":\\\"Which test runner?\\\"}]\""}}]}`,
+	}
+	st := newState()
+	for _, l := range lines {
+		for _, r := range d([]byte(l)) {
+			st.apply(r)
+		}
+	}
+	snap := st.snapshot()
+	if len(snap.Steps) == 0 || snap.Steps[0].Text != "Ask me which runner." {
+		t.Errorf("steps %+v", snap.Steps)
+	}
+	p := snap.Pending
+	if p == nil || p.Tool != "AskUserQuestion" || p.Question != "Which test runner?" || len(p.Options) != 2 || p.Options[1].Label != "unittest" {
+		t.Fatalf("pending %+v", p)
+	}
+}

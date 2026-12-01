@@ -1,0 +1,14 @@
+? Should add() in calc.py accept strings?
+? Which test runner should be used?
+
+Question
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+Question 1/2: Should add() in calc.py accept strings?
+
+> 1. Yes
+  2. No
+  3. Write-in...
+
+  ↑/↓ Navigate · → Next · enter Select · esc Skip
+esc to cancel                                                                                       auto · Gemini 4 Neon · high

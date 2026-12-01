@@ -16,6 +16,11 @@ package transcript
 //     CHECKPOINT and ERROR_MESSAGE.
 //   - A tool call waiting for approval has no GENERIC line yet: its
 //     PLANNER_RESPONSE is written before the approval prompt shows.
+//   - A typed prompt (agy 1.5.20) is wrapped: "<USER_REQUEST>\n…\n
+//     </USER_REQUEST>" and an <ADDITIONAL_METADATA> block (the local time).
+//   - ask_question {questions: a JSON-encoded list of {question, options:
+//     [string], is_multi_select}} is its question to the person; it is read
+//     as Claude Code's AskUserQuestion.
 //   - annotations/<id>.pbtxt: protobuf text, `title:"…"`, written about a
 //     second after the first prompt.
 //
@@ -88,7 +93,7 @@ func (d *agyDecoder) line(b []byte) (record, bool) {
 			return record{}, false
 		}
 		d.open = nil // the new turn's start closes the old calls (startTurn)
-		return record{Type: "user", Source: "typed", at: at, prompt: l.Content}, true
+		return record{Type: "user", Source: "typed", at: at, prompt: agyPrompt(l.Content)}, true
 	case "PLANNER_RESPONSE":
 		r := record{Type: "assistant", at: at}
 		if t := strings.TrimSpace(l.Content); t != "" {
@@ -113,11 +118,71 @@ func (d *agyDecoder) line(b []byte) (record, bool) {
 	return record{}, false
 }
 
+// agyPrompt is a typed prompt without agy's <USER_REQUEST> wrapper and the
+// metadata after it.
+func agyPrompt(content string) string {
+	const open, end = "<USER_REQUEST>", "</USER_REQUEST>"
+	i := strings.Index(content, open)
+	if i < 0 {
+		return content
+	}
+	rest := content[i+len(open):]
+	if j := strings.Index(rest, end); j >= 0 {
+		rest = rest[:j]
+	}
+	return strings.TrimSpace(rest)
+}
+
+// agyQuestions is ask_question's questions arg as AskUserQuestion's input.
+func agyQuestions(raw json.RawMessage) (json.RawMessage, bool) {
+	var enc string
+	if json.Unmarshal(raw, &enc) != nil {
+		return nil, false
+	}
+	var list string // the arg is a JSON string holding the JSON list
+	if json.Unmarshal([]byte(enc), &list) != nil {
+		list = enc
+	}
+	var qs []struct {
+		Question    string   `json:"question"`
+		Options     []string `json:"options"`
+		MultiSelect bool     `json:"is_multi_select"`
+	}
+	if json.Unmarshal([]byte(list), &qs) != nil || len(qs) == 0 {
+		return nil, false
+	}
+	type option struct {
+		Label string `json:"label"`
+	}
+	type question struct {
+		Question    string   `json:"question"`
+		MultiSelect bool     `json:"multiSelect"`
+		Options     []option `json:"options"`
+	}
+	out := struct {
+		Questions []question `json:"questions"`
+	}{}
+	for _, q := range qs {
+		qq := question{Question: q.Question, MultiSelect: q.MultiSelect}
+		for _, o := range q.Options {
+			qq.Options = append(qq.Options, option{Label: o})
+		}
+		out.Questions = append(out.Questions, qq)
+	}
+	b, err := json.Marshal(out)
+	return b, err == nil
+}
+
 // agyInput is a tool call as Claude Code's name and input. The args read
 // here are strings holding JSON-encoded strings; other tools' args can be
 // arrays or objects, which are left out. A value that won't decode is kept
 // as written.
 func agyInput(name string, args map[string]json.RawMessage) (string, json.RawMessage) {
+	if name == "ask_question" {
+		if in, ok := agyQuestions(args["questions"]); ok {
+			return "AskUserQuestion", in
+		}
+	}
 	in := map[string]string{}
 	t, known := agyTools[name]
 	for k, raw := range args {
