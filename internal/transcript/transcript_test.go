@@ -330,11 +330,12 @@ func TestStepsBounded(t *testing.T) {
 
 func TestSummarize(t *testing.T) {
 	for in, want := range map[string]string{
-		"The auth tests pass (212 of 212). It wants more. A third.": "The auth tests pass (212 of 212). It wants more.",
-		"Took 0.4 s on /v2, e.g. fine. Next one. Third.":            "Took 0.4 s on /v2, e.g. fine. Next one.",
-		"**Done.** See `x.go`.\n\nMore detail here.":                "Done. See x.go.",
-		"## Summary\nAll good":                                      "Summary All good",
-		"":                                                          "",
+		"The auth tests pass (212 of 212). It wants more. A third.":           "The auth tests pass (212 of 212). It wants more.",
+		"Took 0.4 s on /v2, e.g. fine. Next one. Third.":                      "Took 0.4 s on /v2, e.g. fine. Next one.",
+		"**Done.** See `x.go`.\n\nMore detail here.":                          "Done. See x.go.",
+		"## Summary\nAll good":                                                "Summary All good",
+		"See the [plan](docs/plan.md) and [PR #4](https://example.com/pr/4).": "See the plan and PR #4.",
+		"": "",
 	} {
 		if got := summarize(in); got != want {
 			t.Errorf("summarize(%q) = %q, want %q", in, got, want)

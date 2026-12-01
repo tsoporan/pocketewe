@@ -60,7 +60,7 @@ Something off? `herdr-pocket status` shows the service, the sign-in and the addr
 - **One calm list.** Agents waiting on you come first, then finished, working and idle. Each row says what's happening in plain words: "Wants to run a command", "Asks: staging or dev first?", "Finished · PR #48 is ready".
 - **Answer permission prompts** from Claude Code and Antigravity. You see the exact command and where it runs, with one button per choice that says what it does.
 - **Answer Claude Code's questions.** One step per question, room for your own answer, and a review before anything is sent.
-- **Push notifications** when an agent gets blocked, with the app closed and the phone locked. They hold off while you're at that agent on the desktop. A command permission can be answered right from the notification (Allow once or Don't allow, never Always allow); for Antigravity, only once its session confirms the command on screen.
+- **Push notifications** when an agent gets blocked, with the app closed and the phone locked. Each one names the agent (`[cdx] Format order dates`) and shows the command or question, or, when it finished, the start of its last message. They hold off while you're at that agent on the desktop. A command permission can be answered right from the notification (Allow once or Don't allow, never Always allow); for Antigravity, only once its session confirms the command on screen.
 - **Read what it said.** The agent's whole last message, at reading size. When it ends by asking for something, with or without a question mark, the ask shows in full with Go ahead and a button per choice it offers; each fills in your reply, to send as is or add to.
 - **Line up the next task.** A message to a busy agent waits on the server and goes out when the agent is done.
 - **Start new agents** in any herdr workspace, with a task to begin on.
@@ -111,7 +111,7 @@ Read this before you `--allow` anyone.
 - **Sending input to an agent is close to shell access.** The server has no run-a-command method and only calls herdr's typed methods (prompt, answer, send keys, start an agent, and with `--name-tabs`, rename a tab). But typing into an agent, or into a shell pane, can run anything it can. Allow only people you'd hand your terminal to.
 - **Answers are checked against the screen.** Before it sends an option, the server re-reads the agent's screen and checks the question is still the one you saw. Your own answer to a question is typed one step at a time, with the screen checked after each.
 - **Changes go only over the app's own WebSocket**, which must come from the app's own origin. The few plain HTTP endpoints are read-only.
-- **Push payloads never carry prompt or output text**, only the agent's name, workspace and state, encrypted for your phone ([RFC 8291](https://www.rfc-editor.org/rfc/rfc8291)).
+- **Push payloads carry a little of what the agent said**: the command it wants to run, the question it asks, or the start of its final message, plus its name and session title. They are encrypted for your phone ([RFC 8291](https://www.rfc-editor.org/rfc/rfc8291)), so the push service sees only their size and timing.
 - **Every action is audited** to a private log in `~/.local/state/herdr-pocket/`: who, when, what and a hash of the text, never the text itself.
 
 ## Develop

@@ -1,13 +1,13 @@
 package hub_test
 
 import (
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/tsoporan/herdr-pocket/internal/fakeherdr"
 	"github.com/tsoporan/herdr-pocket/internal/herdr"
-	"github.com/tsoporan/herdr-pocket/internal/hub"
 	"github.com/tsoporan/herdr-pocket/internal/push"
 )
 
@@ -149,9 +149,9 @@ func TestHubFeedsPush(t *testing.T) {
 	p.wait(t, "expiry off", func(p *pushRecorder) bool { return len(p.expiry) == 2 && p.expiry[1] == nil })
 }
 
-// The push title is the agent's herdr name, else its kind's label, never the
-// terminal title: the program in the pane sets that (Claude Code puts its
-// current task there), and a push carries no screen text.
+// The push title is the kind's tag and the agent's herdr name, else its
+// session's title, never the terminal title: the program in the pane sets
+// that (Claude Code puts its current task there).
 func TestPushNameSkipsTerminalTitle(t *testing.T) {
 	fx := fakeherdr.Studio()
 	fx.Agents[0].Name = ""
@@ -168,7 +168,27 @@ func TestPushNameSkipsTerminalTitle(t *testing.T) {
 	p.mu.Lock()
 	a, _ := p.lastAgent(pane)
 	p.mu.Unlock()
-	if want := hub.KindLabel(fx.Agents[0].Agent); fx.Agents[0].TerminalTitleStripped == "" || a.Name != want {
-		t.Fatalf("push name %q, want the agent kind's label %q (terminal title %q)", a.Name, want, fx.Agents[0].TerminalTitleStripped)
+	if want := "[cc] Working session"; fx.Agents[0].TerminalTitleStripped == "" || a.Name != want {
+		t.Fatalf("push name %q, want the session's title %q (terminal title %q)", a.Name, want, fx.Agents[0].TerminalTitleStripped)
 	}
+}
+
+// A finished agent's push carries the start of its last message, plain.
+func TestPushSaid(t *testing.T) {
+	fx := fakeherdr.Studio()
+	srv := fakeWith(t, fx)
+	h := newHub(srv)
+	p := newRecorder()
+	h.SetPusher(p)
+	if err := h.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	p.wait(t, "w3:p1 said", func(p *pushRecorder) bool { a, ok := p.lastAgent("w3:p1"); return ok && a.Said != "" })
+	p.mu.Lock()
+	a, _ := p.lastAgent("w3:p1")
+	p.mu.Unlock()
+	if strings.Contains(a.Said, "**") || strings.Contains(a.Said, "`") || strings.Contains(a.Said, "\n") {
+		t.Errorf("said %q, want plain text", a.Said)
+	}
+	t.Logf("said %q", a.Said)
 }

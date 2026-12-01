@@ -37,10 +37,7 @@ const every = 5 * time.Second
 
 var defaultLabel = regexp.MustCompile(`^[0-9]+$`)
 
-// kindTags are the label tags, by herdr agent kind.
-var kindTags = map[string]string{"claude": "[cc]", "codex": "[cdx]", "agy": "[agy]", "grok": "[grk]"}
-
-// tagged matches a label that starts with one of kindTags.
+// tagged matches a label that starts with one of hub.KindTag's tags.
 var tagged = regexp.MustCompile(`^\[(cc|cdx|agy|grk)\] `)
 
 // Herdr is what the namer calls.
@@ -118,9 +115,9 @@ func (n *Namer) Once(ctx context.Context) {
 // and the title cut as Label cuts it. A kind without a tag gets the title
 // alone.
 func KindLabel(kind, title string) string {
-	tag, ok := kindTags[kind]
+	tag := hub.KindTag(kind)
 	l := Label(title)
-	if !ok {
+	if tag == "" {
 		return l
 	}
 	if l == "" {

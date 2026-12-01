@@ -3,6 +3,7 @@ package push
 import (
 	"context"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -62,19 +63,20 @@ func NotifyKeys(q *answer.Question) (allow, deny string, ok bool) {
 
 func isDigit(k string) bool { return len(k) == 1 && k[0] >= '1' && k[0] <= '9' }
 
-// addAnswers gives the blocked alerts that may carry buttons their answer
-// object and body. It calls the hooks outside s.mu (the hub calls Observe
-// with its own lock held, and Question takes that lock), reads each pane's
-// question once, all at once, and waits at most questionTimeout in all. A
-// failed, slow or missing hook only means no buttons.
+// addAnswers gives blocked alerts the question as their body, and those
+// that may carry buttons (CanAct) their answer object. It calls the hooks
+// outside s.mu (the hub calls Observe with its own lock held, and Question
+// takes that lock), reads each pane's question once, all at once, and waits
+// at most questionTimeout in all. A failed, slow or missing hook only means
+// the plain body and no buttons.
 func (s *Service) addAnswers(ctx context.Context, jobs []job) {
-	if s.cfg.Question == nil || s.cfg.CanAct == nil {
+	if s.cfg.Question == nil {
 		return
 	}
 	var want []int
 	panes := map[string]bool{}
 	for i, j := range jobs {
-		if j.msg.Kind == kindBlocked && s.cfg.CanAct(j.who) {
+		if j.msg.Kind == kindBlocked {
 			want = append(want, i)
 			panes[j.agent.PaneID] = true
 		}
@@ -116,11 +118,29 @@ wait:
 	for _, i := range want {
 		j := &jobs[i]
 		q := questions[j.agent.PaneID]
+		if body := questionBody(q); body != "" {
+			j.msg.Body = body
+		}
 		allow, deny, ok := NotifyKeys(q)
-		if !ok {
+		if !ok || s.cfg.CanAct == nil || !s.cfg.CanAct(j.who) {
 			continue
 		}
 		j.msg.Answer = &answerKeys{PaneID: j.agent.PaneID, QuestionID: q.ID, Allow: allow, Deny: deny}
-		j.msg.Body = withWorkspace("Wants to run a command", j.agent.Workspace) + ". Tap to see it first."
+	}
+}
+
+// questionBody is a blocked push's body: the command it wants to run, or
+// the question it asks; "" for a question with neither (the plain body
+// stays).
+func questionBody(q *answer.Question) string {
+	switch {
+	case q == nil || q.Kind == answer.KindUnknown:
+		return ""
+	case q.Command != nil && *q.Command != "":
+		return "Wants to run: " + strings.Join(strings.Fields(*q.Command), " ")
+	case q.Kind == answer.KindPermission && q.Where != "":
+		return q.Title + " " + q.Where
+	default:
+		return q.Title
 	}
 }

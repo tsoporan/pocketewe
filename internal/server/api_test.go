@@ -345,10 +345,12 @@ func TestPushCarriesAnswerKeys(t *testing.T) {
 	if p.Answer == nil || p.Answer.PaneID != "w1:p1" || p.Answer.Allow != "1" || p.Answer.Deny != "3" || p.Answer.QuestionID == "" {
 		t.Fatalf("answer %+v in %q", p.Answer, plain)
 	}
-	if p.Body != "Wants to run a command · api. Tap to see it first." || p.Title != "Refactor auth middleware" {
+	if p.Body != "Wants to run: rm -rf dist && bun run build" || p.Title != "[cc] Refactor auth middleware" {
 		t.Errorf("payload %+v", p)
 	}
-	for _, leak := range []string{"rm -rf", "bun run build", "Allow", "allow once", "Always", "~/api"} {
+	// The command is the body; option labels and the
+	// directory still aren't.
+	for _, leak := range []string{"Allow", "allow once", "Always", "~/api"} {
 		if strings.Contains(plain, leak) {
 			t.Errorf("payload %q carries %q", plain, leak)
 		}
@@ -370,7 +372,7 @@ func TestPushCarriesAnswerKeys(t *testing.T) {
 
 	reblock(t, e, "w2:p1")
 	p, plain = nextBlocked(t, e, dev, "invented-device-h1", len(n))
-	if p.Answer != nil || p.Body != "Asks you a question · infra. Tap to answer." {
+	if p.Answer != nil || p.Body != "Which database should I migrate to Postgres 18 first?" {
 		t.Errorf("AskUserQuestion payload %q", plain)
 	}
 }
@@ -414,7 +416,7 @@ func TestPushAnswerKeysOnlyForControllers(t *testing.T) {
 			}
 			reblock(t, e, "w1:p1")
 			p, plain := nextBlocked(t, e, dev, "invented-device-ro", 0)
-			if p.Answer != nil || p.Body != "Asks you a question · api. Tap to answer." {
+			if p.Answer != nil || p.Body != "Wants to run: rm -rf dist && bun run build" {
 				t.Errorf("payload %q", plain)
 			}
 		})

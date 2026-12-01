@@ -7,6 +7,7 @@ import (
 
 	"github.com/tsoporan/herdr-pocket/internal/herdr"
 	"github.com/tsoporan/herdr-pocket/internal/push"
+	"github.com/tsoporan/herdr-pocket/internal/transcript"
 )
 
 // Pusher is what the hub feeds the push engine (*push.Service): the full
@@ -54,21 +55,41 @@ func (h *Hub) focusEventLocked() {
 	}
 }
 
-// pushName is the push title: the herdr agent name, else the agent kind's
-// label.
-// Unlike Name it never falls back to the terminal title, which the program
-// in the pane sets (Claude Code puts its current task there), and a push
-// carries no screen text.
-func pushName(a herdr.Agent) string {
-	for _, s := range []string{a.Name, a.DisplayAgent} {
-		if s != "" {
-			return s
+// pushName is the push title: the kind's tag and the herdr agent name,
+// else the session's title (as the tab is named), else the agent kind's
+// label alone. Unlike Name it never falls back to the terminal title,
+// which the program in the pane sets (Claude Code puts its current task
+// there).
+func pushName(a herdr.Agent, snap *transcript.Snapshot) string {
+	name := a.Name
+	if name == "" && snap != nil {
+		name = snap.Title
+	}
+	if name == "" {
+		if a.DisplayAgent != "" {
+			return a.DisplayAgent
 		}
+		if a.Agent != "" {
+			return KindLabel(a.Agent)
+		}
+		return a.PaneID
 	}
-	if a.Agent != "" {
-		return KindLabel(a.Agent)
+	if tag := KindTag(a.Agent); tag != "" {
+		return tag + " " + name
 	}
-	return a.PaneID
+	return name
+}
+
+// pushSaid is a Finished push's body: the ask the last message ends with,
+// else its start, as plain text; "" without a read session.
+func pushSaid(snap *transcript.Snapshot) string {
+	if snap == nil {
+		return ""
+	}
+	if snap.LastAsks && snap.LastAskText != "" {
+		return transcript.Summary(snap.LastAskText)
+	}
+	return transcript.Summary(snap.LastMessage)
 }
 
 // observeLocked sends the push engine and the queue the full agent set.
@@ -89,7 +110,8 @@ func (h *Hub) observePushLocked() {
 	for _, r := range h.records {
 		agents = append(agents, push.Agent{
 			PaneID:    r.raw.PaneID,
-			Name:      pushName(r.raw),
+			Name:      pushName(r.raw, r.snap),
+			Said:      pushSaid(r.snap),
 			Workspace: h.rawWS[r.raw.WorkspaceID].Label,
 			Status:    string(r.raw.AgentStatus),
 			Seq:       r.pushSeq,

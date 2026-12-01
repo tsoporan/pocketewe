@@ -256,15 +256,21 @@ func clip(s string, n int) string {
 
 var mdNoise = strings.NewReplacer("**", "", "__", "", "`", "")
 
+// mdLink is a Markdown link, [text](target); its text is kept.
+var mdLink = regexp.MustCompile(`\[([^\]\n]+)\]\([^)\s]+\)`)
+
+// Summary is summarize, for callers outside the package: a push's body.
+func Summary(text string) string { return summarize(text) }
+
 // summarize trims assistant text to the Now line: the first paragraph, with
-// markdown emphasis removed, cut to two sentences.
+// markdown emphasis and link targets removed, cut to two sentences.
 func summarize(text string) string {
 	para := strings.TrimSpace(text)
 	if i := strings.Index(para, "\n\n"); i >= 0 {
 		para = para[:i]
 	}
 	para = strings.TrimLeft(para, "#>-* ")
-	s := oneLine(mdNoise.Replace(para))
+	s := oneLine(mdNoise.Replace(mdLink.ReplaceAllString(para, "$1")))
 	return clip(firstSentences(s, 2), 280)
 }
 

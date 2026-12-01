@@ -521,8 +521,13 @@ func (h *Hub) applyStatus(ev herdr.AgentStatusChanged) bool {
 func (h *Hub) applyTranscripts(snaps map[string]*transcript.Snapshot) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	changed := false
 	for id, snap := range snaps {
-		h.applyTranscriptLocked(id, snap)
+		changed = h.applyTranscriptLocked(id, snap) || changed
+	}
+	if changed && h.pushFed {
+		// A push's name and body come from the transcript too.
+		h.observePushLocked()
 	}
 	h.publish()
 }

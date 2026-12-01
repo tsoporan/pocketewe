@@ -326,6 +326,23 @@ func TestDoneOnlyWhenEnabled(t *testing.T) {
 	}
 }
 
+// A Finished push says what the agent said last, when its session is read.
+func TestDoneCarriesWhatItSaid(t *testing.T) {
+	r := newRig(t)
+	d := newDevice(t, "dev-on")
+	set := noDesk()
+	set.Done = true
+	r.subscribe(d, set)
+	r.svc.Observe(nil)
+	a := with(blocked(0), "done", 2)
+	a.Said = "Added formatOrderDate in src/dates.ts, with tests."
+	r.svc.Observe([]Agent{a})
+	got := r.decode(d, r.at(3*time.Second))
+	if len(got) != 1 || got[0].msg.Body != a.Said {
+		t.Fatalf("pushes %+v", got)
+	}
+}
+
 func TestEnablingTriggerDoesNotAlertOldState(t *testing.T) {
 	r := newRig(t)
 	d := newDevice(t, "dev-a")

@@ -63,7 +63,7 @@ func TestBlockedAlertCarriesAnswerKeys(t *testing.T) {
 	if got.msg.Answer == nil || *got.msg.Answer != want {
 		t.Fatalf("answer %+v, want %+v", got.msg.Answer, want)
 	}
-	if got.msg.Body != "Wants to run a command · orchard. Tap to see it first." {
+	if got.msg.Body != "Wants to run: rm -rf dist && bun run build" {
 		t.Errorf("body %q", got.msg.Body)
 	}
 	if len(asked) != 1 || asked[0] != "w1-p2" {
@@ -72,32 +72,35 @@ func TestBlockedAlertCarriesAnswerKeys(t *testing.T) {
 }
 
 func TestNoAnswerKeys(t *testing.T) {
-	ask := &answer.Question{ID: "q-ask", Kind: answer.KindAsk, Options: []answer.Option{{Key: "1", Label: "staging"}, {Key: "2", Label: "dev"}}}
+	ask := &answer.Question{ID: "q-ask", Kind: answer.KindAsk, Title: "Which database first?", Options: []answer.Option{{Key: "1", Label: "staging"}, {Key: "2", Label: "dev"}}}
 	edit := bashQuestion()
 	edit.Command = nil
+	edit.Where = "src/app.ts"
 	noDeny := bashQuestion()
 	noDeny.Options = noDeny.Options[:2]
+	plain := "Asks you a question · orchard. Tap to answer."
 	cases := []struct {
 		name     string
 		question func(context.Context, string) (*answer.Question, error)
 		canAct   func(Who) bool
+		body     string
 	}{
-		{"an AskUserQuestion", func(context.Context, string) (*answer.Question, error) { return ask, nil }, ownerOnly},
-		{"an edit permission", func(context.Context, string) (*answer.Question, error) { return edit, nil }, ownerOnly},
-		{"no Don't allow", func(context.Context, string) (*answer.Question, error) { return noDeny, nil }, ownerOnly},
-		{"no longer blocked", func(context.Context, string) (*answer.Question, error) { return nil, nil }, ownerOnly},
+		{"an AskUserQuestion", func(context.Context, string) (*answer.Question, error) { return ask, nil }, ownerOnly, "Which database first?"},
+		{"an edit permission", func(context.Context, string) (*answer.Question, error) { return edit, nil }, ownerOnly, "Allow this command? src/app.ts"},
+		{"no Don't allow", func(context.Context, string) (*answer.Question, error) { return noDeny, nil }, ownerOnly, "Wants to run: rm -rf dist && bun run build"},
+		{"no longer blocked", func(context.Context, string) (*answer.Question, error) { return nil, nil }, ownerOnly, plain},
 		{"a failing Question", func(context.Context, string) (*answer.Question, error) {
 			return nil, errors.New("herdr: invented failure")
-		}, ownerOnly},
-		{"a reader", func(context.Context, string) (*answer.Question, error) { return bashQuestion(), nil }, func(Who) bool { return false }},
-		{"no hooks", nil, nil},
+		}, ownerOnly, plain},
+		{"a reader", func(context.Context, string) (*answer.Question, error) { return bashQuestion(), nil }, func(Who) bool { return false }, "Wants to run: rm -rf dist && bun run build"},
+		{"no hooks", nil, nil, plain},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			r := answerRig(t, tc.question, tc.canAct)
 			got := alertOnce(t, r, newDevice(t, "dev-a"))
-			if got.msg.Answer != nil || got.msg.Body != "Asks you a question · orchard. Tap to answer." {
-				t.Errorf("payload %+v", got.msg)
+			if got.msg.Answer != nil || got.msg.Body != tc.body {
+				t.Errorf("payload %+v, want body %q", got.msg, tc.body)
 			}
 		})
 	}

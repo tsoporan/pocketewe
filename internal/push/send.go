@@ -50,7 +50,9 @@ var pushHosts = []string{
 	"notify.windows.com",
 }
 
-// message is the push payload. It never carries prompt or output text.
+// message is the push payload. Its body may carry what the agent asks or
+// said; the payload is encrypted end to end (RFC 8291),
+// so the push service sees only its size.
 type message struct {
 	Kind  string `json:"kind"`
 	Tag   string `json:"tag"`
@@ -94,6 +96,9 @@ func alertMessage(a Agent) message {
 	m := message{Kind: kindBlocked, Tag: agentTag(a.PaneID), Title: agentTitle(a), URL: agentURL(a.PaneID)}
 	if a.Status == statusDone {
 		m.Kind, m.Body = kindDone, withWorkspace("Finished", a.Workspace)
+		if a.Said != "" {
+			m.Body = a.Said
+		}
 	} else {
 		// With buttons, Service.addAnswers replaces this.
 		m.Body = withWorkspace("Asks you a question", a.Workspace) + ". Tap to answer."

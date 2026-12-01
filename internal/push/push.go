@@ -106,6 +106,9 @@ type Agent struct {
 	PaneID, Name, Workspace, Status string
 	Seq                             uint64
 	Focused                         bool
+	// Said is the start of the agent's last message, plain text, for a
+	// Finished push's body; "" when its session isn't read.
+	Said string
 }
 
 // Config configures a Service.
