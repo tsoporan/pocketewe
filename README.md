@@ -62,6 +62,7 @@ Something off? `herdr-pocket status` shows the service, the sign-in and the addr
 - **Answer Claude Code's questions.** One step per question, room for your own answer, and a review before anything is sent.
 - **Push notifications** when an agent gets blocked, with the app closed and the phone locked. Each one names the agent (`[cdx] Format order dates`) and shows the command or question, or, when it finished, the start of its last message. They hold off while you're at that agent on the desktop. A command permission can be answered right from the notification (Allow once or Don't allow, never Always allow); for Antigravity, only once its session confirms the command on screen.
 - **Read what it said.** The agent's whole last message, at reading size. When it ends by asking for something, with or without a question mark, the ask shows in full with Go ahead and a button per choice it offers; each fills in your reply, to send as is or add to.
+- **Send screenshots.** Pick one or more images with the message. Each is saved on the computer, and the message tells the agent where to find it. Claude Code, Codex and Antigravity all read them.
 - **Line up the next task.** A message to a busy agent waits on the server and goes out when the agent is done.
 - **Start new agents** in any herdr workspace, with a task to begin on.
 - **The terminal is a tap away**, even in the middle of a question: as on the desktop, unwrapped (or wrapped, your choice), pinned to the bottom, with a key bar and a field to type into it.
@@ -110,7 +111,8 @@ Read this before you `--allow` anyone.
 - **Every request is checked** against Tailscale's identity for the device that sent it. Only the owner, plus anyone you `--allow`, can send input. Tagged devices are refused unless listed.
 - **Sending input to an agent is close to shell access.** The server has no run-a-command method and only calls herdr's typed methods (prompt, answer, send keys, start an agent, and with `--name-tabs`, rename a tab). But typing into an agent, or into a shell pane, can run anything it can. Allow only people you'd hand your terminal to.
 - **Answers are checked against the screen.** Before it sends an option, the server re-reads the agent's screen and checks the question is still the one you saw. Your own answer to a question is typed one step at a time, with the screen checked after each.
-- **Changes go only over the app's own WebSocket**, which must come from the app's own origin. The few plain HTTP endpoints are read-only.
+- **Changes come only from the app's own origin**: over its WebSocket, or the two plain HTTP endpoints that answer from a notification and take an image. Every other endpoint is read-only.
+- **Images you send are kept for a week** in `~/.local/state/herdr-pocket/uploads/`, readable only by you. The app redraws each one before it leaves the phone, so a photo's location and camera details don't go with it. Only PNG and JPEG are taken, up to 10 MB. An agent outside auto mode may ask before reading one, because the folder is outside its project.
 - **Push payloads carry a little of what the agent said**: the command it wants to run, the question it asks, or the start of its final message, plus its name and session title. They are encrypted for your phone ([RFC 8291](https://www.rfc-editor.org/rfc/rfc8291)), so the push service sees only their size and timing.
 - **Every action is audited** to a private log in `~/.local/state/herdr-pocket/`: who, when, what and a hash of the text, never the text itself.
 

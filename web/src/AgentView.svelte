@@ -28,6 +28,7 @@
   import AnswerSheet from "./AnswerSheet.svelte";
   import ClearSheet from "./ClearSheet.svelte";
   import LastMessage from "./LastMessage.svelte";
+  import { imageText, prepareImage, uploadImage, withImages, type UploadResult } from "./lib/images";
   import { splitQuestion } from "./lib/message";
   import QuickKeys from "./QuickKeys.svelte";
   import Terminal from "./Terminal.svelte";
@@ -166,6 +167,53 @@
   // The prompt whose ack the echo waits on.
   let echoTurn: Promise<unknown> | null = null;
   let composerError = $state<string | null>(null);
+  // Images picked for the next message. Each uploads at once; its saved path
+  // joins the prompt on send. uploads holds each one's upload, for send to wait on.
+  const MAX_IMAGES = 6;
+  let picked = $state<{ id: number; url: string; path: string | null; error: string | null }[]>([]);
+  const uploads = new Map<number, Promise<void>>();
+  let pickSeq = 0;
+  let picker = $state<HTMLInputElement | null>(null);
+  let waitingOnImages = $state(false);
+  function pick(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const files = [...(input.files ?? [])];
+    input.value = "";
+    composerError = null;
+    const room = MAX_IMAGES - picked.length;
+    if (files.length > room) composerError = `Up to ${MAX_IMAGES} images a message.`;
+    for (const file of files.slice(0, Math.max(0, room))) {
+      const id = ++pickSeq;
+      picked.push({ id, url: URL.createObjectURL(file), path: null, error: null });
+      const pane = paneId;
+      uploads.set(
+        id,
+        prepareImage(file)
+          .then(
+            (image) => uploadImage(pane, image),
+            (): UploadResult => ({ ok: false, message: "That isn’t an image it can send." }),
+          )
+          .then((r) => {
+            const p = picked.find((x) => x.id === id);
+            if (!p) return;
+            if (r.ok) p.path = r.path;
+            else p.error = r.message;
+          }),
+      );
+    }
+  }
+  function unpick(id: number) {
+    const p = picked.find((x) => x.id === id);
+    if (p) URL.revokeObjectURL(p.url);
+    picked = picked.filter((x) => x.id !== id);
+    uploads.delete(id);
+  }
+  function unpickAll() {
+    for (const p of picked) URL.revokeObjectURL(p.url);
+    picked = [];
+    uploads.clear();
+  }
+  $effect(() => unpickAll);
   // The last message lined up from the field: its text, its item once the ack names
   // it, and whether the list has shown it yet (the ack can beat the list's patch).
   let followed = $state<{ text: string; id: string | null; seen: boolean } | null>(null);
@@ -235,9 +283,21 @@
   // echo: it shows in the Lined up list once the server has it.
   async function sendPrompt(e?: SubmitEvent) {
     e?.preventDefault();
-    const text = message.trim();
+    if (waitingOnImages) return;
+    if (picked.length > 0) {
+      // The paths go in the prompt, so send waits for the uploads.
+      waitingOnImages = true;
+      await Promise.all(picked.map((p) => uploads.get(p.id)));
+      waitingOnImages = false;
+      if (picked.some((p) => p.error)) {
+        composerError = "An image didn’t upload. Remove it, then send.";
+        return;
+      }
+    }
+    const text = withImages(message, picked.flatMap((p) => (p.path ? [p.path] : [])));
     if (!text) return;
     message = "";
+    unpickAll();
     await deliver(text, linesUp, true);
   }
 
@@ -530,7 +590,7 @@
                   </span>
                   <span class="words">
                     <span class="action-label">{linedUpLine(waiting.length)}</span>
-                    <span class="action-sub">Next: {waiting[0]!.text}</span>
+                    <span class="action-sub">Next: {imageText(waiting[0]!.text)}</span>
                   </span>
                   <svg class="chev" width="8" height="14" viewBox="0 0 8 14" aria-hidden="true"><path d="M1.5 1.5L6.5 7l-5 5.5" stroke="#48484a" stroke-width="1.8" fill="none" stroke-linecap="round"></path></svg>
                 </button>
@@ -572,7 +632,7 @@
               {#each lined as item (item.id)}
                 <li>
                   <span class="item">
-                    <span class={["item-text", item.state !== "waiting" && "finished"]}>{item.text}</span>
+                    <span class={["item-text", item.state !== "waiting" && "finished"]}>{imageText(item.text)}</span>
                     <span class={["item-meta", item.id === nextId && "next"]}>{lineUpLabel(item, item.id === nextId, now)}</span>
                   </span>
                   {#if !reader && item.state === "waiting"}
@@ -606,7 +666,7 @@
                     {/if}
                   </span>
                   <span class="text">
-                    <span class={["what", step.kind]}>{step.text}</span>
+                    <span class={["what", step.kind]}>{imageText(step.text)}</span>
                     {#if step.meta}
                       <span class="meta">{step.meta}</span>
                     {/if}
@@ -657,7 +717,7 @@
       {/if}
       {#if followed}
         <div class="echo" aria-live="polite">
-          <span class="echo-bubble"><span class="echo-text">{followed.text}</span></span>
+          <span class="echo-bubble"><span class="echo-text">{imageText(followed.text)}</span></span>
           <span class="echo-state follow">
             {followLabel(followedItem, followedAhead, now)}
             {#if followedItem?.state === "waiting"}
@@ -668,14 +728,35 @@
       {/if}
       {#if echo}
         <p class="echo" aria-live="polite">
-          <span class="echo-bubble"><span class="echo-text">{echo.text}</span></span>
+          <span class="echo-bubble"><span class="echo-text">{imageText(echo.text)}</span></span>
           <span class="echo-state">{echo.sent ? "Sent" : "Sending…"}</span>
         </p>
       {/if}
       <div class="bar-row">
         <form class="compose" onsubmit={sendPrompt}>
           <label for="msg" class="sr">Message this agent</label>
+          {#if picked.length > 0}
+            <ul class="thumbs" aria-label="Images to send">
+              {#each picked as p (p.id)}
+                <li class={["thumb", p.error && "failed"]}>
+                  <img src={p.url} alt="" />
+                  {#if p.error}
+                    <span class="thumb-state" title={p.error}>!</span>
+                  {:else if !p.path}
+                    <span class="thumb-state">…</span>
+                  {/if}
+                  <button type="button" class="thumb-x" aria-label="Remove image" onclick={() => unpick(p.id)}>
+                    <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6" stroke="#f5f5f7" stroke-width="1.6" fill="none" stroke-linecap="round"></path></svg>
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          {/if}
           <div class="field">
+            <button type="button" class="attach" aria-label="Add images" onclick={() => picker?.click()}>
+              <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5" stroke="#8e8e93" stroke-width="1.6" fill="none"></rect><circle cx="7" cy="8" r="1.5" fill="#8e8e93"></circle><path d="M3 14.5l4-4 3 3 2.5-2.5 4.5 4.5" stroke="#8e8e93" stroke-width="1.6" fill="none" stroke-linejoin="round"></path></svg>
+            </button>
+            <input bind:this={picker} class="sr" type="file" accept="image/*" multiple tabindex="-1" aria-hidden="true" onchange={pick} />
             <textarea
               id="msg"
               bind:this={field}
@@ -1300,7 +1381,78 @@
     min-height: 44px;
     border-radius: 22px;
     background: #1c1c1e;
-    padding: 0 6px 0 16px;
+    padding: 0 6px 0 4px;
+  }
+  .attach {
+    flex: 0 0 auto;
+    margin-bottom: 5px;
+    width: 34px;
+    height: 34px;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+  .thumbs {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+  }
+  /* .thumbs li, over the steps' li rule. */
+  .thumbs .thumb {
+    padding: 0;
+    border: 0;
+    display: block;
+    position: relative;
+    flex: 0 0 auto;
+    width: 56px;
+    height: 56px;
+    border-radius: 10px;
+    overflow: hidden;
+    background: #2c2c2e;
+  }
+  .thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .thumb.failed img {
+    opacity: 0.35;
+  }
+  .thumb-state {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 600;
+    color: #f5f5f7;
+    background: rgb(0 0 0 / 0.35);
+  }
+  .thumb.failed .thumb-state {
+    color: #ff453a;
+  }
+  .thumb-x {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: rgb(0 0 0 / 0.6);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
   }
   textarea {
     flex: 1;

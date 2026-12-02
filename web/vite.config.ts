@@ -38,6 +38,8 @@ export default defineConfig({
         target: "ws://127.0.0.1:8390",
         ws: true,
       },
+      // Image uploads (POST /api/upload) check the same Origin.
+      "/api": "http://127.0.0.1:8390",
     },
   },
 });

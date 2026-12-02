@@ -65,7 +65,7 @@ const EXPIRY: Expiry | null =
         at: new Date(Date.now() + Number(process.env.EXPIRY_DAYS) * 86_400_000).toISOString(),
         days_left: Number(process.env.EXPIRY_DAYS),
       };
-const CSP = "default-src 'self'; frame-ancestors 'none'";
+const CSP = "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'";
 const VAPID_KEY = await (async () => {
   const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign"]);
   const raw = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
