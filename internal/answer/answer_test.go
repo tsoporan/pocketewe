@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -455,5 +456,22 @@ func TestOwnBoxFocusedIsUnknown(t *testing.T) {
 		if q := Build("w2:p1", 1, fixture(t, name), Pending{}); q.Kind != KindUnknown || len(q.Options) != 0 {
 			t.Errorf("%s: %s", name, show(q))
 		}
+	}
+}
+
+// Claude Code asks before reading an image the app uploaded (outside the
+// project); the sheet offers its three options as buttons.
+func TestClaudeReadPermission(t *testing.T) {
+	q := Build("w1:p1", 1, fixture(t, "testdata/claude-read.txt"), Pending{})
+	if q.Kind != KindPermission {
+		t.Fatalf("kind %q: %+v", q.Kind, q)
+	}
+	var labels []string
+	for _, o := range q.Options {
+		labels = append(labels, o.Key+"="+o.Label)
+	}
+	want := []string{"1=Allow once", "2=Yes, allow reading from /home/dev/.local/state/herdr-pocket/uploads during this session", "3=Don’t allow"}
+	if !slices.Equal(labels, want) {
+		t.Errorf("options %q", labels)
 	}
 }

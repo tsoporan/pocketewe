@@ -24,6 +24,7 @@ import (
 	"github.com/tsoporan/herdr-pocket/internal/queue"
 	"github.com/tsoporan/herdr-pocket/internal/start"
 	"github.com/tsoporan/herdr-pocket/internal/tailnet"
+	"github.com/tsoporan/herdr-pocket/internal/upload"
 )
 
 const (
@@ -58,6 +59,7 @@ const (
 	CodeInvalidName     = "invalid_name"     // start with a name herdr would refuse
 	CodeNameTaken       = "name_taken"       // start with a live agent's name, or a starting one's
 	CodeTooLong         = "too_long"         // start with a task over 4000 bytes
+	CodeUploadFailed    = "upload_failed"    // an image couldn't be saved
 	CodeStopped         = "stopped"          // an own answer stopped part way: the screen wasn't as the next step expected
 )
 
@@ -137,6 +139,7 @@ type wsHandler struct {
 	push     *push.Service // nil: push is off
 	queue    *queue.Queue  // nil: the queue is off
 	starts   *start.Runner // nil: starting agents is off
+	uploads  *upload.Store // nil: images are off
 	denyWait time.Duration
 	requests *requests
 }

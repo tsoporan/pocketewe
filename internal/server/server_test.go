@@ -25,6 +25,7 @@ import (
 	agentstart "github.com/tsoporan/herdr-pocket/internal/start"
 	"github.com/tsoporan/herdr-pocket/internal/tailnet"
 	"github.com/tsoporan/herdr-pocket/internal/transcript"
+	"github.com/tsoporan/herdr-pocket/internal/upload"
 )
 
 // env is fake-herdr, a started hub and the server on a real loopback port.
@@ -96,6 +97,9 @@ type options struct {
 	starts bool
 	// codexHome is a Codex home to read Codex agents' threads from.
 	codexHome string
+	// noUploads turns images off; otherwise they go to the state dir's
+	// uploads folder.
+	noUploads bool
 }
 
 func start(t *testing.T) env { return startWith(t, options{}) }
@@ -152,6 +156,13 @@ func startWith(t *testing.T, o options) env {
 	}
 	if o.readOnly {
 		cfg.Input = nil
+	}
+	if !o.noUploads {
+		store, err := upload.Open(filepath.Join(stateDir, "uploads"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg.Uploads = store
 	}
 	var svc *push.Service
 	var sink *pushSink

@@ -245,6 +245,14 @@ func firstLine(s string) string {
 
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
+// uploadPath is an image the app uploaded (internal/upload): a folder named
+// uploads and the server's random name. web/src/lib/images.ts matches the same.
+var uploadPath = regexp.MustCompile(`(?:/[^\s/]+)+/uploads/[a-z2-7]{16}\.(?:png|jpg)`)
+
+// imagePaths shows each uploaded image in a prompt as "[image]", before the
+// prompt is clipped, so a long path neither crowds out the words nor is cut.
+func imagePaths(s string) string { return uploadPath.ReplaceAllString(s, "[image]") }
+
 // clip shortens s to at most n runes, ending in "…".
 func clip(s string, n int) string {
 	if utf8.RuneCountInString(s) <= n {

@@ -186,7 +186,7 @@ func (s *state) startTurn(r record) {
 	}
 	s.turnStart = r.at
 	s.turnText, s.lastMsg, s.lastAsk = "", "", Ask{}
-	s.push(&Step{Kind: KindYou, Text: clip(oneLine(r.prompt), 200), Meta: "You", At: r.at})
+	s.push(&Step{Kind: KindYou, Text: clip(oneLine(imagePaths(r.prompt)), 200), Meta: "You", At: r.at})
 }
 
 func (s *state) applyResults(r record) {

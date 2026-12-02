@@ -23,14 +23,16 @@ import (
 	"github.com/tsoporan/herdr-pocket/internal/queue"
 	"github.com/tsoporan/herdr-pocket/internal/start"
 	"github.com/tsoporan/herdr-pocket/internal/tailnet"
+	"github.com/tsoporan/herdr-pocket/internal/upload"
 )
 
 // CSP is the policy on every response; nothing third-party loads at runtime.
 // frame-ancestors does not fall back to default-src: without it a page on
 // the phone could frame the app, which WhoIs authenticates as the owner, and
 // trick taps on it (clickjacking). X-Frame-Options says the same to older
-// browsers.
-const CSP = "default-src 'self'; frame-ancestors 'none'"
+// browsers. img-src adds blob: for the thumbnail of an image picked to send,
+// which the page draws from the file on the phone.
+const CSP = "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'"
 
 // Config is what the handler needs besides the hub and the web files.
 type Config struct {
@@ -61,6 +63,9 @@ type Config struct {
 	// Starts serves start. Nil turns starting agents off: it is refused.
 	// The hub carries its jobs (hub.SetStarts).
 	Starts *start.Runner
+	// Uploads keeps the images POST /api/upload takes. Nil turns images
+	// off: uploads are refused.
+	Uploads *upload.Store
 }
 
 // Server is the app's handler.
@@ -78,10 +83,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.handler.S
 func (s *Server) Shutdown(ctx context.Context) error { return s.requests.close(ctx) }
 
 // New returns the handler: GET /ws is the WebSocket, POST /api/answer is a
-// notification's answer, the rest of /api/ is reserved for read-only JSON
-// endpoints (none yet), and everything else is the PWA from
-// static, with index.html for unknown extensionless paths. It fails when the
-// access rules leave no one in charge: a tagged node without --allow.
+// notification's answer, POST /api/upload is an image to send, the rest of
+// /api/ is reserved for read-only JSON endpoints (none yet), and everything
+// else is the PWA from static, with index.html for unknown extensionless
+// paths. It fails when the access rules leave no one in charge: a tagged node
+// without --allow.
 func New(h *hub.Hub, static fs.FS, cfg Config) (*Server, error) {
 	a, err := newAccess(cfg)
 	if err != nil {
@@ -92,10 +98,11 @@ func New(h *hub.Hub, static fs.FS, cfg Config) (*Server, error) {
 	}
 	reqs := newRequests()
 	mux := http.NewServeMux()
-	ws := &wsHandler{build: bundleID(static), owner: cfg.Owner, hub: h, origins: cfg.Origins, input: cfg.Input, audit: cfg.Audit, push: cfg.Push, queue: cfg.Queue, starts: cfg.Starts, denyWait: denyWait, requests: reqs}
+	ws := &wsHandler{build: bundleID(static), owner: cfg.Owner, hub: h, origins: cfg.Origins, input: cfg.Input, audit: cfg.Audit, push: cfg.Push, queue: cfg.Queue, starts: cfg.Starts, uploads: cfg.Uploads, denyWait: denyWait, requests: reqs}
 	mux.Handle("GET /ws", ws)
 	// The notification's answer checks its own, stricter origin (api.go).
 	mux.HandleFunc("POST /api/answer", ws.answerHTTP)
+	mux.HandleFunc("POST /api/upload", ws.uploadHTTP)
 	mux.Handle("GET /api/", sameSite(cfg.Origins, http.NotFoundHandler()))
 	mux.Handle("GET /", spa(static))
 	auth := authenticate(cfg.Identity, a, mux)

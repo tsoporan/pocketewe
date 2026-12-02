@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -20,6 +21,7 @@ import (
 	"github.com/tsoporan/herdr-pocket/internal/tabs"
 	"github.com/tsoporan/herdr-pocket/internal/tailnet"
 	"github.com/tsoporan/herdr-pocket/internal/transcript"
+	"github.com/tsoporan/herdr-pocket/internal/upload"
 	"github.com/tsoporan/herdr-pocket/web"
 )
 
@@ -127,6 +129,12 @@ func runTailnet(ctx context.Context, o tailnetOptions) error {
 		Readers:    o.readers,
 		Audit:      auditLog,
 	}
+	// Images from the phone, for an agent to read by path.
+	uploads, err := upload.Open(filepath.Join(o.stateDir, "uploads"))
+	if err != nil {
+		return err
+	}
+	cfg.Uploads = uploads
 	if o.readOnly {
 		cfg.Input = nil
 	}

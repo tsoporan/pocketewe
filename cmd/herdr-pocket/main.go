@@ -53,6 +53,7 @@ import (
 	"github.com/tsoporan/herdr-pocket/internal/tabs"
 	"github.com/tsoporan/herdr-pocket/internal/tailnet"
 	"github.com/tsoporan/herdr-pocket/internal/transcript"
+	"github.com/tsoporan/herdr-pocket/internal/upload"
 	"github.com/tsoporan/herdr-pocket/web"
 )
 
@@ -349,6 +350,12 @@ func runDev(ctx context.Context, addr, socketFlag, host string, extraOrigins, cl
 		Owner:    devOwnerID,
 		Audit:    auditLog,
 	}
+	// Images from the phone, for an agent to read by path.
+	uploads, err := upload.Open(filepath.Join(opts.stateDir, "uploads"))
+	if err != nil {
+		return err
+	}
+	cfg.Uploads = uploads
 	if opts.role == server.Reader {
 		cfg.Identity, cfg.Readers = devIdentity{peer: devReader}, []string{devReader.Login}
 	}

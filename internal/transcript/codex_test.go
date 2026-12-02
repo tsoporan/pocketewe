@@ -3,6 +3,7 @@ package transcript
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -163,5 +164,27 @@ func TestCodexFindAmbiguous(t *testing.T) {
 	r := NewCodexReader(home)
 	if got := r.Find("/home/dev/src/docs", "Format order dates | docs"); got != "" {
 		t.Errorf("two root threads share the name and cwd, got %q", got)
+	}
+}
+
+// A prompt with images from the app shows each as "[image]", whole, however
+// long the uploads folder's path.
+func TestPromptImages(t *testing.T) {
+	home := codexHome(t)
+	long := "/home/dev/" + strings.Repeat("deep/", 30) + "uploads/"
+	appendLines(t, codexRollout(home),
+		`{"timestamp":"2026-11-30T09:20:00.000Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","id":"u2","client_id":"c2","content":[{"type":"text","text":"Why is this off? `+long+`k3x7q2mw7tabcdef.png `+long+`zz2345abcdefghij.jpg"}]}}}`)
+	snap, err := NewCodexReader(home).Read(codexSession)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	for _, s := range snap.Steps {
+		if s.Kind == KindYou {
+			got = s.Text
+		}
+	}
+	if got != "Why is this off? [image] [image]" {
+		t.Errorf("prompt step %q", got)
 	}
 }
