@@ -91,10 +91,10 @@ test("expiryTitle counts whole days down to ended", () => {
 
 test("expiryBody names the computer", () => {
   expect(expiryBody(9, "studio")).toBe(
-    "After that this app can't reach studio. Turn off key expiry for herdr-pocket, or sign it in again.",
+    "After that this app can't reach studio. Turn off key expiry for pocketewe, or sign it in again.",
   );
   expect(expiryBody(1, "studio")).toBe(
-    "After that this app can't reach studio. Turn off key expiry for herdr-pocket, or sign it in again.",
+    "After that this app can't reach studio. Turn off key expiry for pocketewe, or sign it in again.",
   );
   expect(expiryBody(0, "studio")).toBe("This app can't reach studio until it's signed in again.");
   expect(expiryBody(-1, "studio")).toBe("This app can't reach studio until it's signed in again.");

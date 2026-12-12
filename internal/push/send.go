@@ -123,7 +123,7 @@ func expiryMessage(days int) message {
 		title = "Tailscale sign-in ends tomorrow"
 	}
 	return message{Kind: kindExpiry, Tag: "expiry", Title: title,
-		Body: "After that this app can't reach your computer. Turn off key expiry for herdr-pocket, or sign it in again.",
+		Body: "After that this app can't reach your computer. Turn off key expiry for pocketewe, or sign it in again.",
 		URL:  "/"}
 }
 

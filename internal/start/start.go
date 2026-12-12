@@ -27,8 +27,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/tsoporan/herdr-pocket/internal/herdr"
-	"github.com/tsoporan/herdr-pocket/internal/queue"
+	"github.com/tsoporan/pocketewe/internal/herdr"
+	"github.com/tsoporan/pocketewe/internal/queue"
 )
 
 const (

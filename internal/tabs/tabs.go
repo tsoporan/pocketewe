@@ -1,5 +1,5 @@
 // Package tabs names herdr tabs after the agent in them, as Claude Code's
-// own hooks can for its tabs, for every agent kind herdr-pocket reads a
+// own hooks can for its tabs, for every agent kind pocketewe reads a
 // title for. It is off unless asked for (--name-tabs).
 //
 // A tab is renamed only while its label is one nobody chose: herdr's
@@ -20,8 +20,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/tsoporan/herdr-pocket/internal/herdr"
-	"github.com/tsoporan/herdr-pocket/internal/hub"
+	"github.com/tsoporan/pocketewe/internal/herdr"
+	"github.com/tsoporan/pocketewe/internal/hub"
 )
 
 // maxLabel is a title's length in runes in a label, before the kind's tag:

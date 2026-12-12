@@ -10,9 +10,9 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/tsoporan/herdr-pocket/internal/audit"
-	"github.com/tsoporan/herdr-pocket/internal/push"
-	"github.com/tsoporan/herdr-pocket/internal/tailnet"
+	"github.com/tsoporan/pocketewe/internal/audit"
+	"github.com/tsoporan/pocketewe/internal/push"
+	"github.com/tsoporan/pocketewe/internal/tailnet"
 )
 
 // maxAnswerBody bounds POST /api/answer's body; a real one is about 100 bytes.

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tsoporan/herdr-pocket/internal/herdr"
+	"github.com/tsoporan/pocketewe/internal/herdr"
 )
 
 // tab.create, agent.start, agent.wait and agent.prompt with wait, modelled on
@@ -122,7 +122,7 @@ func nextID(workspaceID, letter string, used []string) string {
 // createTab adds a tab with one shell pane. Unverified: herdr's code for an
 // unknown workspace (CodeWorkspaceNotFound is a guess); that an omitted
 // workspace_id means the focused workspace; and focus:true, which the fake
-// doesn't act on (herdr-pocket never sends it).
+// doesn't act on (pocketewe never sends it).
 func (s *Server) createTab(raw json.RawMessage) (any, *errorBody) {
 	var p struct {
 		WorkspaceID *string `json:"workspace_id"`

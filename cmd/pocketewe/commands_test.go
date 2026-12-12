@@ -14,15 +14,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tsoporan/herdr-pocket/internal/service"
-	"github.com/tsoporan/herdr-pocket/internal/tailnet"
+	"github.com/tsoporan/pocketewe/internal/service"
+	"github.com/tsoporan/pocketewe/internal/tailnet"
 )
 
 // TestMain points every default path at temp dirs and puts a systemctl on
 // PATH that only fails, so a test that forgets an override can't reach the
 // real state dir, unit dir or systemd.
 func TestMain(m *testing.M) {
-	root, err := os.MkdirTemp("", "herdr-pocket-cmd-test-")
+	root, err := os.MkdirTemp("", "pocketewe-cmd-test-")
 	if err != nil {
 		panic(err)
 	}
@@ -135,10 +135,10 @@ func TestInstallCommand(t *testing.T) {
 		t.Errorf("unit args or env wrong:\n%s", got)
 	}
 	// login must use the service's state dir and hostname.
-	if !strings.Contains(out, "`herdr-pocket login --state-dir '/var/lib/pocket test' --hostname pocket-test`") {
+	if !strings.Contains(out, "`pocketewe login --state-dir '/var/lib/pocket test' --hostname pocket-test`") {
 		t.Errorf("install output %q doesn't point at the matching login", out)
 	}
-	if got, want := readLog(t, log), "--user daemon-reload\n--user enable --now herdr-pocket.service\n"; got != want {
+	if got, want := readLog(t, log), "--user daemon-reload\n--user enable --now pocketewe.service\n"; got != want {
 		t.Errorf("systemctl calls = %q, want %q", got, want)
 	}
 }
@@ -194,7 +194,7 @@ func TestUninstallCommand(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(unitDir, service.Name)); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("unit still there: %v", err)
 	}
-	if got, want := readLog(t, log), "--user disable --now herdr-pocket.service\n--user daemon-reload\n"; got != want {
+	if got, want := readLog(t, log), "--user disable --now pocketewe.service\n--user daemon-reload\n"; got != want {
 		t.Errorf("systemctl calls = %q, want %q", got, want)
 	}
 	out, err := run(t, "uninstall", "--unit-dir", unitDir, "--systemctl", systemctl)
@@ -246,7 +246,7 @@ func TestStatusRunningServer(t *testing.T) {
 	expiry := time.Date(2027, 5, 20, 12, 0, 0, 0, time.Local)
 	stateDir := stateWith(t, tailnet.StatusFile{
 		State:          "running",
-		FQDN:           "herdr-pocket.example-tailnet.ts.net",
+		FQDN:           "pocketewe.example-tailnet.ts.net",
 		KeyExpiry:      &expiry,
 		HerdrProtocol:  3,
 		TranscriptDirs: []string{"/home/dev/.claude", "/home/dev/.claude-alt"},
@@ -260,7 +260,7 @@ func TestStatusRunningServer(t *testing.T) {
 	for _, want := range []string{
 		"service      active",
 		"running (pid ",
-		"https://herdr-pocket.example-tailnet.ts.net",
+		"https://pocketewe.example-tailnet.ts.net",
 		"2027-05-20",
 		"protocol 3",
 		"/home/dev/.claude, /home/dev/.claude-alt",
@@ -273,7 +273,7 @@ func TestStatusRunningServer(t *testing.T) {
 
 func TestStatusStaleFileIsNotRunning(t *testing.T) {
 	systemctl, _ := fakeSystemctl(t, "inactive")
-	stateDir := stateWith(t, tailnet.StatusFile{State: "running", FQDN: "herdr-pocket.example-tailnet.ts.net", PID: os.Getpid()}, false)
+	stateDir := stateWith(t, tailnet.StatusFile{State: "running", FQDN: "pocketewe.example-tailnet.ts.net", PID: os.Getpid()}, false)
 	out, err := run(t, "status", "--state-dir", stateDir, "--systemctl", systemctl)
 	if err != nil {
 		t.Fatal(err)
@@ -321,7 +321,7 @@ func TestLoginFollowsRunningServer(t *testing.T) {
 		case <-time.After(5 * time.Millisecond):
 		}
 	}
-	if err := tailnet.WriteStatus(stateDir, tailnet.StatusFile{State: "running", FQDN: "herdr-pocket.example-tailnet.ts.net", PID: os.Getpid()}); err != nil {
+	if err := tailnet.WriteStatus(stateDir, tailnet.StatusFile{State: "running", FQDN: "pocketewe.example-tailnet.ts.net", PID: os.Getpid()}); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -333,31 +333,31 @@ func TestLoginFollowsRunningServer(t *testing.T) {
 		t.Fatal("login didn't return after the server reported running")
 	}
 	got := out.String()
-	if strings.Count(got, authURL) != 1 || !strings.Contains(got, "Signed in as https://herdr-pocket.example-tailnet.ts.net") {
+	if strings.Count(got, authURL) != 1 || !strings.Contains(got, "Signed in as https://pocketewe.example-tailnet.ts.net") {
 		t.Errorf("login output:\n%s", got)
 	}
 }
 
 func TestLoginAlreadySignedIn(t *testing.T) {
-	stateDir := stateWith(t, tailnet.StatusFile{State: "running", FQDN: "herdr-pocket.example-tailnet.ts.net.", PID: os.Getpid()}, true)
+	stateDir := stateWith(t, tailnet.StatusFile{State: "running", FQDN: "pocketewe.example-tailnet.ts.net.", PID: os.Getpid()}, true)
 	out, err := run(t, "login", "--state-dir", stateDir)
-	if err != nil || !strings.Contains(out, "already signed in as https://herdr-pocket.example-tailnet.ts.net\n") {
+	if err != nil || !strings.Contains(out, "already signed in as https://pocketewe.example-tailnet.ts.net\n") {
 		t.Errorf("login = %q, %v", out, err)
 	}
 	// The running server can't sign in again, so login says how.
-	if !strings.Contains(out, "systemctl --user stop herdr-pocket.service") || !strings.Contains(out, "`herdr-pocket login --state-dir "+shellQuote(stateDir)+"`") {
+	if !strings.Contains(out, "systemctl --user stop pocketewe.service") || !strings.Contains(out, "`pocketewe login --state-dir "+shellQuote(stateDir)+"`") {
 		t.Errorf("login doesn't say how to sign in again: %q", out)
 	}
 }
 
 func TestInstallLoginHint(t *testing.T) {
 	for args, want := range map[string]string{
-		"":                                 "herdr-pocket login",
-		"--allow tag:phone":                "herdr-pocket login",
-		"-state-dir=/srv/pocket":           "herdr-pocket login --state-dir /srv/pocket",
-		"--hostname=pocket --state-dir /a": "herdr-pocket login --state-dir /a --hostname pocket",
-		"--state-dir /a --state-dir /b":    "herdr-pocket login --state-dir /b",
-		"--reader x@example.com -- --state-dir /a": "herdr-pocket login",
+		"":                                 "pocketewe login",
+		"--allow tag:phone":                "pocketewe login",
+		"-state-dir=/srv/pocket":           "pocketewe login --state-dir /srv/pocket",
+		"--hostname=pocket --state-dir /a": "pocketewe login --state-dir /a --hostname pocket",
+		"--state-dir /a --state-dir /b":    "pocketewe login --state-dir /b",
+		"--reader x@example.com -- --state-dir /a": "pocketewe login",
 	} {
 		serveArgs := strings.Fields(args)
 		if got := loginCommand(serveFlag(serveArgs, "state-dir"), serveFlag(serveArgs, "hostname")); got != want {
@@ -424,7 +424,7 @@ func TestLogout(t *testing.T) {
 func TestStatusDaysLikeTheApp(t *testing.T) {
 	systemctl, _ := fakeSystemctl(t, "active")
 	expiry := time.Now().Add(8*24*time.Hour + 23*time.Hour)
-	stateDir := stateWith(t, tailnet.StatusFile{State: "running", FQDN: "herdr-pocket.example-tailnet.ts.net", KeyExpiry: &expiry, PID: os.Getpid()}, true)
+	stateDir := stateWith(t, tailnet.StatusFile{State: "running", FQDN: "pocketewe.example-tailnet.ts.net", KeyExpiry: &expiry, PID: os.Getpid()}, true)
 	out, err := run(t, "status", "--state-dir", stateDir, "--systemctl", systemctl)
 	if err != nil {
 		t.Fatal(err)
@@ -445,20 +445,20 @@ func TestLoginNoLinkHint(t *testing.T) {
 	if err := dispatch(ctx, []string{"login", "--state-dir", stateDir}, &out); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("login = %v", err)
 	}
-	if got := out.String(); strings.Count(got, "If none appears") != 1 || !strings.Contains(got, "systemctl --user stop herdr-pocket.service") {
+	if got := out.String(); strings.Count(got, "If none appears") != 1 || !strings.Contains(got, "systemctl --user stop pocketewe.service") {
 		t.Errorf("login output %q", got)
 	}
 }
 
 // login on a signed-in service stops it, signs in from the foreground with
-// the lock held, and starts it again, so "run herdr-pocket login" is the
+// the lock held, and starts it again, so "run pocketewe login" is the
 // whole fix the app's How to fix sheet gives.
 func TestLoginRestartsSignedInService(t *testing.T) {
 	flockBin, err := exec.LookPath("flock")
 	if err != nil {
 		t.Skip("needs flock(1) to stand in for the running service")
 	}
-	stateDir := stateWith(t, tailnet.StatusFile{State: "running", FQDN: "herdr-pocket.example-tailnet.ts.net", PID: os.Getpid()}, false)
+	stateDir := stateWith(t, tailnet.StatusFile{State: "running", FQDN: "pocketewe.example-tailnet.ts.net", PID: os.Getpid()}, false)
 	// The "service": another process holding the node lock until stopped.
 	svc := exec.Command(flockBin, "-o", filepath.Join(stateDir, "tsnet.lock"), "sleep", "60")
 	if err := svc.Start(); err != nil {
@@ -505,11 +505,11 @@ func TestLoginRestartsSignedInService(t *testing.T) {
 	if !called {
 		t.Error("startNodeForLogin not called")
 	}
-	want := "--user is-active herdr-pocket.service\n--user stop herdr-pocket.service\n--user start herdr-pocket.service\n"
+	want := "--user is-active pocketewe.service\n--user stop pocketewe.service\n--user start pocketewe.service\n"
 	if got := readLog(t, log); got != want {
 		t.Errorf("systemctl calls = %q, want %q", got, want)
 	}
-	if !strings.Contains(out, "Started herdr-pocket.service again.") {
+	if !strings.Contains(out, "Started pocketewe.service again.") {
 		t.Errorf("login output:\n%s", out)
 	}
 }

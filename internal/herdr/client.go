@@ -184,7 +184,7 @@ func (c *Client) CheckProtocol(ctx context.Context) (Pong, error) {
 		return p, err
 	}
 	if p.Protocol < MinProtocol {
-		return p, fmt.Errorf("%w: herdr %s speaks protocol %d, herdr-pocket needs %d or later; update herdr",
+		return p, fmt.Errorf("%w: herdr %s speaks protocol %d, pocketewe needs %d or later; update herdr",
 			ErrProtocolTooOld, p.Version, p.Protocol, MinProtocol)
 	}
 	return p, nil

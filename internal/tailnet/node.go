@@ -31,8 +31,8 @@ type Config struct {
 	TailscaleLogs bool
 }
 
-// Node is herdr-pocket's own tailnet node: a tsnet.Server whose state lives
-// in <state>/tsnet. herdr-pocket sets no auth key: the owner signs it in with
+// Node is pocketewe's own tailnet node: a tsnet.Server whose state lives
+// in <state>/tsnet. pocketewe sets no auth key: the owner signs it in with
 // the link Start prints, so the node is owned by that user and untagged.
 // tsnet still reads TS_AUTHKEY (or TS_AUTH_KEY) from the environment when
 // the node needs login, and signs in with that key instead; a tagged key's
@@ -147,7 +147,7 @@ func (n *Node) waitRunning(ctx context.Context, lc *local.Client) (signedIn bool
 		}
 		if u := note.BrowseToURL; u != nil && *u != "" {
 			signedIn = true
-			n.signIn(*u, "Open this link to add herdr-pocket to your tailnet")
+			n.signIn(*u, "Open this link to add pocketewe to your tailnet")
 		}
 		if st := note.State; st != nil {
 			switch *st {
@@ -161,7 +161,7 @@ func (n *Node) waitRunning(ctx context.Context, lc *local.Client) (signedIn bool
 	}
 }
 
-// Login is `herdr-pocket login` in the foreground; it never serves. A node
+// Login is `pocketewe login` in the foreground; it never serves. A node
 // that needs login prints the link and returns once it runs. A node already
 // signed in is signed in again, like `tailscale up --force-reauth`: it
 // prints a fresh link and returns once the owner has approved it and the
@@ -219,7 +219,7 @@ func (n *Node) reauth(ctx context.Context, lc *local.Client) error {
 			return fmt.Errorf("tailnet: %s", *note.ErrMessage)
 		}
 		if u := note.BrowseToURL; u != nil && *u != "" {
-			n.signIn(*u, "Open this link to sign herdr-pocket in again")
+			n.signIn(*u, "Open this link to sign pocketewe in again")
 		}
 		if s := note.State; s != nil {
 			running = *s == ipn.Running
@@ -331,6 +331,6 @@ func (n *Node) writeStatus(change func(*StatusFile)) {
 	defer n.mu.Unlock()
 	change(&n.status)
 	if err := WriteStatus(n.cfg.StateDir, n.status); err != nil { // UpdatedAt stays zero here, so each write stamps now
-		fmt.Fprintf(n.cfg.Out, "herdr-pocket: writing status: %v\n", err)
+		fmt.Fprintf(n.cfg.Out, "pocketewe: writing status: %v\n", err)
 	}
 }

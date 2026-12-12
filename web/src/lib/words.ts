@@ -95,7 +95,7 @@ export function expiryTitle(daysLeft: number): string {
 /** The expiry banner's body; host is the computer's name from the snapshot. */
 export function expiryBody(daysLeft: number, host: string): string {
   if (daysLeft <= 0) return `This app can't reach ${host} until it's signed in again.`;
-  return `After that this app can't reach ${host}. Turn off key expiry for herdr-pocket, or sign it in again.`;
+  return `After that this app can't reach ${host}. Turn off key expiry for pocketewe, or sign it in again.`;
 }
 
 /** The line under the confirmation title: a cancelled question leaves the agent waiting. */
@@ -124,7 +124,7 @@ export function errorText(error: RequestError): string {
     case "herdr_error":
       return "herdr couldn't do that. Try again.";
     case "invalid_request":
-      return "herdr-pocket couldn't send that.";
+      return "pocketewe couldn't send that.";
     case "queue_full":
       return "Its list is full. Remove one before lining up more.";
     case "queue_failed":

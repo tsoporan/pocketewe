@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/tsoporan/herdr-pocket/internal/tailnet"
+	"github.com/tsoporan/pocketewe/internal/tailnet"
 )
 
 // Role is what a viewer may do.
@@ -101,7 +101,7 @@ func viewerFrom(ctx context.Context) (viewer, bool) {
 }
 
 // forbiddenPage is all a stranger gets.
-const forbiddenPage = "herdr-pocket: this account or device is not allowed here.\n"
+const forbiddenPage = "pocketewe: this account or device is not allowed here.\n"
 
 // authenticate runs WhoIs on every request, the app shell and assets
 // included, and refuses anyone the access rules don't name. A failed WhoIs

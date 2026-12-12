@@ -162,7 +162,7 @@
         if (!reg) return;
         for (const n of staleNotifications(await reg.getNotifications(), current)) n.close();
       })
-      .catch((err) => console.error("herdr-pocket: notifications", err));
+      .catch((err) => console.error("pocketewe: notifications", err));
   });
 
   // The clock for ages; every second while the link isn't live, so "last update"

@@ -21,12 +21,12 @@ import (
 
 func TestDefaultStateDir(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", "/xdg/state")
-	if got := DefaultStateDir(); got != "/xdg/state/herdr-pocket" {
+	if got := DefaultStateDir(); got != "/xdg/state/pocketewe" {
 		t.Errorf("with XDG_STATE_HOME: %q", got)
 	}
 	t.Setenv("XDG_STATE_HOME", "")
 	t.Setenv("HOME", "/home/someone")
-	if got := DefaultStateDir(); got != "/home/someone/.local/state/herdr-pocket" {
+	if got := DefaultStateDir(); got != "/home/someone/.local/state/pocketewe" {
 		t.Errorf("without XDG_STATE_HOME: %q", got)
 	}
 }
@@ -124,10 +124,10 @@ func TestStatusAtomic(t *testing.T) {
 
 func TestTrimDNSName(t *testing.T) {
 	for in, want := range map[string]string{
-		"herdr-pocket.example-tailnet.ts.net.":   "herdr-pocket.example-tailnet.ts.net",
-		"herdr-pocket-1.example-tailnet.ts.net.": "herdr-pocket-1.example-tailnet.ts.net",
-		"already.trimmed.ts.net":                 "already.trimmed.ts.net",
-		"":                                       "",
+		"pocketewe.example-tailnet.ts.net.":   "pocketewe.example-tailnet.ts.net",
+		"pocketewe-1.example-tailnet.ts.net.": "pocketewe-1.example-tailnet.ts.net",
+		"already.trimmed.ts.net":              "already.trimmed.ts.net",
+		"":                                    "",
 	} {
 		if got := TrimDNSName(in); got != want {
 			t.Errorf("TrimDNSName(%q) = %q, want %q", in, got, want)
@@ -144,16 +144,16 @@ func TestSelfFrom(t *testing.T) {
 		err  bool
 	}{
 		"owned": {
-			self: &ipnstate.PeerStatus{DNSName: "herdr-pocket-1.example-tailnet.ts.net.", UserID: 7, KeyExpiry: &exp},
-			want: Self{FQDN: "herdr-pocket-1.example-tailnet.ts.net", OwnerUserID: 7, KeyExpiry: &exp},
+			self: &ipnstate.PeerStatus{DNSName: "pocketewe-1.example-tailnet.ts.net.", UserID: 7, KeyExpiry: &exp},
+			want: Self{FQDN: "pocketewe-1.example-tailnet.ts.net", OwnerUserID: 7, KeyExpiry: &exp},
 		},
 		"expiry off": {
-			self: &ipnstate.PeerStatus{DNSName: "herdr-pocket.example-tailnet.ts.net.", UserID: 7},
-			want: Self{FQDN: "herdr-pocket.example-tailnet.ts.net", OwnerUserID: 7},
+			self: &ipnstate.PeerStatus{DNSName: "pocketewe.example-tailnet.ts.net.", UserID: 7},
+			want: Self{FQDN: "pocketewe.example-tailnet.ts.net", OwnerUserID: 7},
 		},
 		"tagged has no owner": {
-			self: &ipnstate.PeerStatus{DNSName: "herdr-pocket.example-tailnet.ts.net.", UserID: 99, Tags: &tags},
-			want: Self{FQDN: "herdr-pocket.example-tailnet.ts.net", Tagged: true},
+			self: &ipnstate.PeerStatus{DNSName: "pocketewe.example-tailnet.ts.net.", UserID: 99, Tags: &tags},
+			want: Self{FQDN: "pocketewe.example-tailnet.ts.net", Tagged: true},
 		},
 		"no dns name": {self: &ipnstate.PeerStatus{UserID: 7}, err: true},
 		"no self":     {err: true},
@@ -176,11 +176,11 @@ func TestCheckFunnel(t *testing.T) {
 	if err := CheckFunnel(&ipn.ServeConfig{}); err != nil {
 		t.Errorf("empty config: %v", err)
 	}
-	off := &ipn.ServeConfig{AllowFunnel: map[ipn.HostPort]bool{"herdr-pocket.example-tailnet.ts.net:443": false}}
+	off := &ipn.ServeConfig{AllowFunnel: map[ipn.HostPort]bool{"pocketewe.example-tailnet.ts.net:443": false}}
 	if err := CheckFunnel(off); err != nil {
 		t.Errorf("funnel listed but off: %v", err)
 	}
-	on := &ipn.ServeConfig{AllowFunnel: map[ipn.HostPort]bool{"herdr-pocket.example-tailnet.ts.net:443": true}}
+	on := &ipn.ServeConfig{AllowFunnel: map[ipn.HostPort]bool{"pocketewe.example-tailnet.ts.net:443": true}}
 	if err := CheckFunnel(on); !errors.Is(err, ErrFunnel) {
 		t.Errorf("funnel on: %v, want ErrFunnel", err)
 	}
@@ -254,8 +254,8 @@ func TestBackendState(t *testing.T) {
 }
 
 func TestSelfFromHTTPS(t *testing.T) {
-	self := &ipnstate.PeerStatus{DNSName: "herdr-pocket.example-tailnet.ts.net.", UserID: 7}
-	on, _ := selfFrom(&ipnstate.Status{Self: self, CertDomains: []string{"herdr-pocket.example-tailnet.ts.net"}})
+	self := &ipnstate.PeerStatus{DNSName: "pocketewe.example-tailnet.ts.net.", UserID: 7}
+	on, _ := selfFrom(&ipnstate.Status{Self: self, CertDomains: []string{"pocketewe.example-tailnet.ts.net"}})
 	off, _ := selfFrom(&ipnstate.Status{Self: self})
 	if !on.HTTPS || off.HTTPS {
 		t.Errorf("HTTPS with cert domains %v, without %v", on.HTTPS, off.HTTPS)

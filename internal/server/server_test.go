@@ -15,17 +15,17 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
-	"github.com/tsoporan/herdr-pocket/internal/audit"
-	"github.com/tsoporan/herdr-pocket/internal/fakeherdr"
-	"github.com/tsoporan/herdr-pocket/internal/herdr"
-	"github.com/tsoporan/herdr-pocket/internal/hub"
-	"github.com/tsoporan/herdr-pocket/internal/push"
-	"github.com/tsoporan/herdr-pocket/internal/queue"
-	"github.com/tsoporan/herdr-pocket/internal/server"
-	agentstart "github.com/tsoporan/herdr-pocket/internal/start"
-	"github.com/tsoporan/herdr-pocket/internal/tailnet"
-	"github.com/tsoporan/herdr-pocket/internal/transcript"
-	"github.com/tsoporan/herdr-pocket/internal/upload"
+	"github.com/tsoporan/pocketewe/internal/audit"
+	"github.com/tsoporan/pocketewe/internal/fakeherdr"
+	"github.com/tsoporan/pocketewe/internal/herdr"
+	"github.com/tsoporan/pocketewe/internal/hub"
+	"github.com/tsoporan/pocketewe/internal/push"
+	"github.com/tsoporan/pocketewe/internal/queue"
+	"github.com/tsoporan/pocketewe/internal/server"
+	agentstart "github.com/tsoporan/pocketewe/internal/start"
+	"github.com/tsoporan/pocketewe/internal/tailnet"
+	"github.com/tsoporan/pocketewe/internal/transcript"
+	"github.com/tsoporan/pocketewe/internal/upload"
 )
 
 // env is fake-herdr, a started hub and the server on a real loopback port.
@@ -134,9 +134,9 @@ func startWith(t *testing.T, o options) env {
 	}
 
 	static := fstest.MapFS{
-		"index.html":           {Data: []byte("<!doctype html><title>herdr-pocket</title>")},
+		"index.html":           {Data: []byte("<!doctype html><title>pocketewe</title>")},
 		"assets/index.js":      {Data: []byte("export {};")},
-		"manifest.webmanifest": {Data: []byte(`{"name":"herdr-pocket"}`)},
+		"manifest.webmanifest": {Data: []byte(`{"name":"pocketewe"}`)},
 	}
 	ts := httptest.NewUnstartedServer(nil)
 	origin := "http://" + ts.Listener.Addr().String()

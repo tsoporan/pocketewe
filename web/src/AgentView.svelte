@@ -142,7 +142,7 @@
   });
   // The draft survives a reload (the app reloads itself after an update) and a
   // trip to another agent, per agent, for this tab only.
-  const draftKey = $derived(`herdr-pocket:draft:${paneId}`);
+  const draftKey = $derived(`pocketewe:draft:${paneId}`);
   let message = $state(readDraft());
   function readDraft(): string {
     try {

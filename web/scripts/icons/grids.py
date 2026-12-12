@@ -1,4 +1,4 @@
-"""Pixel-art grids for the herdr-pocket icon ideas. 16x16, '.' = background."""
+"""Pixel-art grids for the pocketewe icon ideas. 16x16, '.' = background."""
 
 BG = "#000000"
 

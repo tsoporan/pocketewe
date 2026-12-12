@@ -91,9 +91,9 @@ export function pushAction(payload: PushPayload | null): PushAction {
   if (payload?.kind === "clear" && payload.tag) return { do: "clear", tag: payload.tag };
   if (!payload || payload.kind === "clear") {
     const data: NotificationData = { url: "/", kind: "test" };
-    return { do: "show", title: "herdr-pocket", options: { body: "Open the app to see what changed.", icon: ICON, badge: BADGE, data } };
+    return { do: "show", title: "pocketewe", options: { body: "Open the app to see what changed.", icon: ICON, badge: BADGE, data } };
   }
-  const title = payload.title || "herdr-pocket";
+  const title = payload.title || "pocketewe";
   const answer = payload.kind === "blocked" ? payload.answer : undefined;
   const data: NotificationData = { url: payload.url || "/", kind: payload.kind, ...(answer && { answer, name: title }) };
   return {
@@ -150,7 +150,7 @@ export function sendingNotice(data: unknown, tag: string): Notice {
   const d = (typeof data === "object" && data !== null ? data : {}) as Record<string, unknown>;
   const next: NotificationData = { url: str(d.url) || "/", kind: "blocked" };
   return {
-    title: str(d.name) || "herdr-pocket",
+    title: str(d.name) || "pocketewe",
     options: { body: "Checking the screen, then sending…", ...(tag && { tag }), renotify: false, icon: ICON, badge: BADGE, data: next },
   };
 }

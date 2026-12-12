@@ -70,7 +70,7 @@
   const NO_JOB = { job_id: null, job_at: null, acked: false } as const;
   // Kept in localStorage, not the composer's sessionStorage: a job id has to
   // outlive the installed app being closed mid-start.
-  const DRAFT_KEY = "herdr-pocket:start-draft";
+  const DRAFT_KEY = "pocketewe:start-draft";
 
   function readDraft(): Draft {
     try {

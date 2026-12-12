@@ -470,7 +470,7 @@ func TestClaudeReadPermission(t *testing.T) {
 	for _, o := range q.Options {
 		labels = append(labels, o.Key+"="+o.Label)
 	}
-	want := []string{"1=Allow once", "2=Yes, allow reading from /home/dev/.local/state/herdr-pocket/uploads during this session", "3=Don’t allow"}
+	want := []string{"1=Allow once", "2=Yes, allow reading from /home/dev/.local/state/pocketewe/uploads during this session", "3=Don’t allow"}
 	if !slices.Equal(labels, want) {
 		t.Errorf("options %q", labels)
 	}

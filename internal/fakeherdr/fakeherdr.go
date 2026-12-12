@@ -34,7 +34,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tsoporan/herdr-pocket/internal/herdr"
+	"github.com/tsoporan/pocketewe/internal/herdr"
 )
 
 // Fixture is the state the fake serves.

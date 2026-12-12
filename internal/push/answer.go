@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tsoporan/herdr-pocket/internal/answer"
+	"github.com/tsoporan/pocketewe/internal/answer"
 )
 
 // questionTimeout bounds the Question hooks of one step, so reading the

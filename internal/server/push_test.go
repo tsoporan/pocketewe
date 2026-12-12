@@ -16,12 +16,12 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/tsoporan/herdr-pocket/internal/fakeherdr"
-	"github.com/tsoporan/herdr-pocket/internal/herdr"
-	"github.com/tsoporan/herdr-pocket/internal/hub"
-	"github.com/tsoporan/herdr-pocket/internal/push"
-	"github.com/tsoporan/herdr-pocket/internal/push/pushtest"
-	"github.com/tsoporan/herdr-pocket/internal/server"
+	"github.com/tsoporan/pocketewe/internal/fakeherdr"
+	"github.com/tsoporan/pocketewe/internal/herdr"
+	"github.com/tsoporan/pocketewe/internal/hub"
+	"github.com/tsoporan/pocketewe/internal/push"
+	"github.com/tsoporan/pocketewe/internal/push/pushtest"
+	"github.com/tsoporan/pocketewe/internal/server"
 )
 
 // M5 integration tests for the push.* messages: real fake-herdr, hub,

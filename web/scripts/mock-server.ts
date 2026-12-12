@@ -1,4 +1,4 @@
-// A mock of the herdr-pocket server's /ws for UI work without Go or herdr.
+// A mock of the pocketewe server's /ws for UI work without Go or herdr.
 // It speaks the M3 contract with the mockups' invented data:
 //
 //   bun scripts/mock-server.ts            # ws on 127.0.0.1:8390, what `bun run dev` proxies to
@@ -595,4 +595,4 @@ const server = Bun.serve({
   },
 });
 
-console.log(`mock herdr-pocket server on http://${server.hostname}:${server.port} (ws /ws)${READ_ONLY ? ", read-only" : ""}`);
+console.log(`mock pocketewe server on http://${server.hostname}:${server.port} (ws /ws)${READ_ONLY ? ", read-only" : ""}`);

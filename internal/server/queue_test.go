@@ -13,11 +13,11 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/tsoporan/herdr-pocket/internal/audit"
-	"github.com/tsoporan/herdr-pocket/internal/herdr"
-	"github.com/tsoporan/herdr-pocket/internal/hub"
-	"github.com/tsoporan/herdr-pocket/internal/queue"
-	"github.com/tsoporan/herdr-pocket/internal/server"
+	"github.com/tsoporan/pocketewe/internal/audit"
+	"github.com/tsoporan/pocketewe/internal/herdr"
+	"github.com/tsoporan/pocketewe/internal/hub"
+	"github.com/tsoporan/pocketewe/internal/queue"
+	"github.com/tsoporan/pocketewe/internal/server"
 )
 
 // Herd pass 2 integration tests for queue.add and queue.remove: fake-herdr,

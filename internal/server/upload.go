@@ -9,8 +9,8 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/tsoporan/herdr-pocket/internal/audit"
-	"github.com/tsoporan/herdr-pocket/internal/upload"
+	"github.com/tsoporan/pocketewe/internal/audit"
+	"github.com/tsoporan/pocketewe/internal/upload"
 )
 
 // uploadResponse is POST /api/upload's reply: the saved image's path, or

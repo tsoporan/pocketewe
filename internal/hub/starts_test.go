@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tsoporan/herdr-pocket/internal/fakeherdr"
-	"github.com/tsoporan/herdr-pocket/internal/hub"
-	"github.com/tsoporan/herdr-pocket/internal/start"
+	"github.com/tsoporan/pocketewe/internal/fakeherdr"
+	"github.com/tsoporan/pocketewe/internal/hub"
+	"github.com/tsoporan/pocketewe/internal/start"
 )
 
 type startsRecorder struct {

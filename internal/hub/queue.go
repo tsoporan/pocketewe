@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tsoporan/herdr-pocket/internal/queue"
+	"github.com/tsoporan/pocketewe/internal/queue"
 )
 
 // Queuer is what the hub feeds the work queue (*queue.Queue): the same agent

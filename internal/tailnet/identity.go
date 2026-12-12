@@ -103,9 +103,9 @@ func selfFrom(st *ipnstate.Status) (Self, error) {
 // ("host.tailnet.ts.net." → "host.tailnet.ts.net").
 func TrimDNSName(name string) string { return strings.TrimSuffix(name, ".") }
 
-// ErrFunnel means Funnel is enabled for the node; herdr-pocket refuses to
+// ErrFunnel means Funnel is enabled for the node; pocketewe refuses to
 // serve the public internet.
-var ErrFunnel = errors.New("tailnet: Funnel is on for this node, and herdr-pocket serves the tailnet only; turn Funnel off for it and start again")
+var ErrFunnel = errors.New("tailnet: Funnel is on for this node, and pocketewe serves the tailnet only; turn Funnel off for it and start again")
 
 // CheckFunnel refuses a serve config that has any Funnel enabled.
 func CheckFunnel(sc *ipn.ServeConfig) error {

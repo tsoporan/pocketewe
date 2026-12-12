@@ -9,15 +9,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tsoporan/herdr-pocket/internal/service"
+	"github.com/tsoporan/pocketewe/internal/service"
 )
 
-const golden = `# Managed by herdr-pocket install; herdr-pocket uninstall removes it.
+const golden = `# Managed by pocketewe install; pocketewe uninstall removes it.
 [Unit]
-Description=herdr-pocket: herdr agents on your phone over the tailnet
+Description=pocketewe: herdr agents on your phone over the tailnet
 
 [Service]
-ExecStart=/opt/herdr-pocket/bin/herdr-pocket --hostname pocket-test --claude-config-dir "/home/dev/My Claude" --reader 50%%$$off
+ExecStart=/opt/pocketewe/bin/pocketewe --hostname pocket-test --claude-config-dir "/home/dev/My Claude" --reader 50%%$$off
 Environment=CLAUDE_CONFIG_DIR=/home/dev/.claude-work
 Environment="HERDR_SOCKET_PATH=/run/user/1000/herdr sock"
 Restart=on-failure
@@ -28,7 +28,7 @@ WantedBy=default.target
 `
 
 var testUnit = service.Unit{
-	Binary: "/opt/herdr-pocket/bin/herdr-pocket",
+	Binary: "/opt/pocketewe/bin/pocketewe",
 	Args:   []string{"--hostname", "pocket-test", "--claude-config-dir", "/home/dev/My Claude", "--reader", "50%$off"},
 	Env: []service.EnvVar{
 		{Name: "CLAUDE_CONFIG_DIR", Value: "/home/dev/.claude-work"},
@@ -84,7 +84,7 @@ func TestInstallUninstall(t *testing.T) {
 	if string(b) != golden {
 		t.Errorf("unit file =\n%s", b)
 	}
-	if got, want := calls(t, log), "--user daemon-reload\n--user enable --now herdr-pocket.service\n"; got != want {
+	if got, want := calls(t, log), "--user daemon-reload\n--user enable --now pocketewe.service\n"; got != want {
 		t.Errorf("install calls = %q, want %q", got, want)
 	}
 
@@ -92,7 +92,7 @@ func TestInstallUninstall(t *testing.T) {
 	if err := m.Install(ctx, testUnit); err != nil {
 		t.Fatal(err)
 	}
-	if got := calls(t, log); !strings.HasSuffix(got, "--user restart herdr-pocket.service\n") {
+	if got := calls(t, log); !strings.HasSuffix(got, "--user restart pocketewe.service\n") {
 		t.Errorf("reinstall calls = %q, want a restart last", got)
 	}
 
@@ -105,7 +105,7 @@ func TestInstallUninstall(t *testing.T) {
 	if _, err := os.Stat(m.Path()); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("unit still there after uninstall: %v", err)
 	}
-	if got, want := calls(t, log), "--user disable --now herdr-pocket.service\n--user daemon-reload\n"; got != want {
+	if got, want := calls(t, log), "--user disable --now pocketewe.service\n--user daemon-reload\n"; got != want {
 		t.Errorf("uninstall calls = %q, want %q", got, want)
 	}
 

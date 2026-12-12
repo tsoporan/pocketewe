@@ -14,7 +14,7 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/tsoporan/herdr-pocket/internal/hub"
+	"github.com/tsoporan/pocketewe/internal/hub"
 )
 
 type lockedBuffer struct {

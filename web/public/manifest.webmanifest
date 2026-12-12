@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "herdr-pocket",
-  "short_name": "herdr-pocket",
+  "name": "pocketewe",
+  "short_name": "pocketewe",
   "description": "Your herdr agents, on your phone.",
   "start_url": "/",
   "scope": "/",

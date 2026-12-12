@@ -16,15 +16,15 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
-	"github.com/tsoporan/herdr-pocket/internal/answer"
-	"github.com/tsoporan/herdr-pocket/internal/audit"
-	"github.com/tsoporan/herdr-pocket/internal/herdr"
-	"github.com/tsoporan/herdr-pocket/internal/hub"
-	"github.com/tsoporan/herdr-pocket/internal/push"
-	"github.com/tsoporan/herdr-pocket/internal/queue"
-	"github.com/tsoporan/herdr-pocket/internal/start"
-	"github.com/tsoporan/herdr-pocket/internal/tailnet"
-	"github.com/tsoporan/herdr-pocket/internal/upload"
+	"github.com/tsoporan/pocketewe/internal/answer"
+	"github.com/tsoporan/pocketewe/internal/audit"
+	"github.com/tsoporan/pocketewe/internal/herdr"
+	"github.com/tsoporan/pocketewe/internal/hub"
+	"github.com/tsoporan/pocketewe/internal/push"
+	"github.com/tsoporan/pocketewe/internal/queue"
+	"github.com/tsoporan/pocketewe/internal/start"
+	"github.com/tsoporan/pocketewe/internal/tailnet"
+	"github.com/tsoporan/pocketewe/internal/upload"
 )
 
 const (

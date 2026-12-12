@@ -13,13 +13,13 @@
 <button type="button" class="backdrop" aria-label="Close" onclick={ondone}></button>
 <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="expiry-title">
   <span class="handle" aria-hidden="true"></span>
-  <h2 id="expiry-title">Keep herdr-pocket signed in</h2>
+  <h2 id="expiry-title">Keep pocketewe signed in</h2>
   <ol>
     <li>
       <span class="num" aria-hidden="true">1</span>
       <div class="words">
         <span class="title">Turn off key expiry</span>
-        <span class="sub">In the Tailscale admin console, open Machines, find herdr-pocket, and choose Disable key expiry.</span>
+        <span class="sub">In the Tailscale admin console, open Machines, find pocketewe, and choose Disable key expiry.</span>
         <a class="link" href="https://login.tailscale.com/admin/machines" target="_blank" rel="noopener">Open admin console</a>
       </div>
     </li>
@@ -28,7 +28,7 @@
       <div class="words">
         <span class="title">Or sign in again</span>
         <span class="sub">On the computer, run this and open the link it prints:</span>
-        <code>herdr-pocket login</code>
+        <code>pocketewe login</code>
       </div>
     </li>
   </ol>

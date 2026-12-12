@@ -12,9 +12,9 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/tsoporan/herdr-pocket/internal/hub"
-	"github.com/tsoporan/herdr-pocket/internal/service"
-	"github.com/tsoporan/herdr-pocket/internal/tailnet"
+	"github.com/tsoporan/pocketewe/internal/hub"
+	"github.com/tsoporan/pocketewe/internal/service"
+	"github.com/tsoporan/pocketewe/internal/tailnet"
 )
 
 // serverInfo is what the CLI can learn about a running server without
@@ -75,7 +75,7 @@ func runStatus(ctx context.Context, args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("status", flag.ContinueOnError)
 	stateDir := fs.String("state-dir", tailnet.DefaultStateDir(), "directory for the tailnet node, status and audit log")
 	systemctl := fs.String("systemctl", "systemctl", "") // hidden, for tests
-	fs.Usage = func() { fmt.Fprintln(fs.Output(), "usage: herdr-pocket status [--state-dir DIR]") }
+	fs.Usage = func() { fmt.Fprintln(fs.Output(), "usage: pocketewe status [--state-dir DIR]") }
 	if err := parseFlags(fs, args); err != nil {
 		return err
 	}

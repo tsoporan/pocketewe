@@ -1,4 +1,4 @@
-module github.com/tsoporan/herdr-pocket
+module github.com/tsoporan/pocketewe
 
 go 1.27.4
 

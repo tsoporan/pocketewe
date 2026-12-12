@@ -209,7 +209,7 @@
         <h2 id="app">App</h2>
         <div class="group">
           {#if installable}
-            <button type="button" class="row action" onclick={() => void install()}>Install herdr-pocket on this phone</button>
+            <button type="button" class="row action" onclick={() => void install()}>Install pocketewe on this phone</button>
           {:else}
             <div class="row stack">
               <span class="label">Install from Chrome's menu</span>
@@ -227,7 +227,7 @@
         {#if !supported}
           <div class="row stack">
             <span class="label">This browser can't get pushes</span>
-            <span class="sub">Open herdr-pocket in Chrome on the phone, at its https address.</span>
+            <span class="sub">Open pocketewe in Chrome on the phone, at its https address.</span>
           </div>
         {:else if permission === "denied"}
           <div class="row stack">

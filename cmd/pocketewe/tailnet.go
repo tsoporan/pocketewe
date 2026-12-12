@@ -13,16 +13,16 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tsoporan/herdr-pocket/internal/audit"
-	"github.com/tsoporan/herdr-pocket/internal/herdr"
-	"github.com/tsoporan/herdr-pocket/internal/hub"
-	"github.com/tsoporan/herdr-pocket/internal/push"
-	"github.com/tsoporan/herdr-pocket/internal/server"
-	"github.com/tsoporan/herdr-pocket/internal/tabs"
-	"github.com/tsoporan/herdr-pocket/internal/tailnet"
-	"github.com/tsoporan/herdr-pocket/internal/transcript"
-	"github.com/tsoporan/herdr-pocket/internal/upload"
-	"github.com/tsoporan/herdr-pocket/web"
+	"github.com/tsoporan/pocketewe/internal/audit"
+	"github.com/tsoporan/pocketewe/internal/herdr"
+	"github.com/tsoporan/pocketewe/internal/hub"
+	"github.com/tsoporan/pocketewe/internal/push"
+	"github.com/tsoporan/pocketewe/internal/server"
+	"github.com/tsoporan/pocketewe/internal/tabs"
+	"github.com/tsoporan/pocketewe/internal/tailnet"
+	"github.com/tsoporan/pocketewe/internal/transcript"
+	"github.com/tsoporan/pocketewe/internal/upload"
+	"github.com/tsoporan/pocketewe/web"
 )
 
 // tailnetOptions are serve's flags for the tailnet.
@@ -58,13 +58,13 @@ var newNode = func(cfg tailnet.Config) node { return tailnet.NewNode(cfg) }
 // changes when the owner signs in again or turns expiry off. Tests shorten it.
 var keyRefreshEvery = time.Hour
 
-// serveTailnet runs the server on herdr-pocket's own tailnet node, over
+// serveTailnet runs the server on pocketewe's own tailnet node, over
 // HTTPS on :443 only, until ctx ends. One process owns the node: it takes
 // the state dir's lock before anything else.
 func serveTailnet(ctx context.Context, o tailnetOptions) error {
 	unlock, err := tailnet.Lock(o.stateDir)
 	if err != nil {
-		return err // ErrLocked reads "herdr-pocket is already running"
+		return err // ErrLocked reads "pocketewe is already running"
 	}
 	defer unlock()
 	err = runTailnet(ctx, o)
@@ -199,7 +199,7 @@ func runTailnet(ctx context.Context, o tailnetOptions) error {
 	if o.readOnly {
 		mode = ", read-only"
 	}
-	log.Printf("herdr-pocket on %s (herdr %s, protocol %d%s; transcripts from %s; audit in %s)", origin, pong.Version, pong.Protocol, mode, strings.Join(o.claudeDirs, ", "), o.stateDir)
+	log.Printf("pocketewe on %s (herdr %s, protocol %d%s; transcripts from %s; audit in %s)", origin, pong.Version, pong.Protocol, mode, strings.Join(o.claudeDirs, ", "), o.stateDir)
 	return serveHTTP(ctx, ln, handler)
 }
 
@@ -221,7 +221,7 @@ func refreshKeyExpiry(ctx context.Context, n node, h *hub.Hub, fqdn string) {
 		}
 		h.SetKeyExpiry(self.KeyExpiry)
 		if self.FQDN != fqdn {
-			log.Printf("tailnet: the node is now %s, but the app accepts only %s; restart herdr-pocket", self.FQDN, fqdn)
+			log.Printf("tailnet: the node is now %s, but the app accepts only %s; restart pocketewe", self.FQDN, fqdn)
 		}
 	}
 }

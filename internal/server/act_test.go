@@ -13,11 +13,11 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
-	"github.com/tsoporan/herdr-pocket/internal/answer"
-	"github.com/tsoporan/herdr-pocket/internal/fakeherdr"
-	"github.com/tsoporan/herdr-pocket/internal/herdr"
-	"github.com/tsoporan/herdr-pocket/internal/hub"
-	"github.com/tsoporan/herdr-pocket/internal/server"
+	"github.com/tsoporan/pocketewe/internal/answer"
+	"github.com/tsoporan/pocketewe/internal/fakeherdr"
+	"github.com/tsoporan/pocketewe/internal/herdr"
+	"github.com/tsoporan/pocketewe/internal/hub"
+	"github.com/tsoporan/pocketewe/internal/server"
 )
 
 // M3 integration tests: real fake-herdr, hub, server and a WebSocket client.

@@ -122,7 +122,7 @@ def home(grid: list[str], shape: str) -> str:
     for i, label in enumerate(labels):
         if label == "":
             cells.append(
-                f'<div class="app {shape}"><div class="ic">{maskable_svg(grid, 48)}</div>herdr-pocket</div>'
+                f'<div class="app {shape}"><div class="ic">{maskable_svg(grid, 48)}</div>pocketewe</div>'
             )
         else:
             cells.append(f'<div class="app other"><div class="ic"></div>{label}</div>')
@@ -147,7 +147,7 @@ def idea_html(idea: dict) -> str:
         f'<span class="r">{page_svg(g, 64)}</span>'
         f'<span class="r">{page_svg(g, 48)}</span>'
         f'<span class="tab">{page_svg(g, 16)} Agents</span>'
-        f'<span class="tab">{page_svg(g, 32)} herdr-pocket</span>'
+        f'<span class="tab">{page_svg(g, 32)} pocketewe</span>'
         f"</div>"
     )
     return f"""
@@ -175,7 +175,7 @@ def mockup() -> str:
 </head>
 <body>
 <main>
-<h1>herdr-pocket icon ideas</h1>
+<h1>pocketewe icon ideas</h1>
 <p class="lede">Six pixel-art ideas, each drawn on a 16&times;16 grid with the app's palette
 (black, #f5f5f7, lime #e6fb04, orange #ff9f0a). Each is shown at 512, 192, 48 and 32 px,
 on a fake Android home screen (maskable art, circle and squircle masks) and on a light

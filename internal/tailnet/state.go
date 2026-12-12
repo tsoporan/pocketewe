@@ -1,4 +1,4 @@
-// Package tailnet runs herdr-pocket's own tailnet node and owns its state
+// Package tailnet runs pocketewe's own tailnet node and owns its state
 // directory: the single-instance lock, status.json (the only channel the CLI
 // uses to reach a running server) and the node's tsnet state.
 //
@@ -29,21 +29,21 @@ const (
 	tsnetDir   = "tsnet"
 )
 
-// DefaultStateDir is $XDG_STATE_HOME/herdr-pocket, else
-// ~/.local/state/herdr-pocket. It only names the dir; nothing is created.
+// DefaultStateDir is $XDG_STATE_HOME/pocketewe, else
+// ~/.local/state/pocketewe. It only names the dir; nothing is created.
 func DefaultStateDir() string {
 	if d := os.Getenv("XDG_STATE_HOME"); d != "" {
-		return filepath.Join(d, "herdr-pocket")
+		return filepath.Join(d, "pocketewe")
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return filepath.Join(".local", "state", "herdr-pocket")
+		return filepath.Join(".local", "state", "pocketewe")
 	}
-	return filepath.Join(home, ".local", "state", "herdr-pocket")
+	return filepath.Join(home, ".local", "state", "pocketewe")
 }
 
 // ErrLocked means another instance holds the state dir's lock.
-var ErrLocked = errors.New("herdr-pocket is already running")
+var ErrLocked = errors.New("pocketewe is already running")
 
 // Lock takes the exclusive lock on <stateDir>/tsnet.lock, creating the state
 // dir (0700) if needed. One process owns the node; a second gets ErrLocked.

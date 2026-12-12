@@ -13,13 +13,13 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
-	"github.com/tsoporan/herdr-pocket/internal/audit"
-	"github.com/tsoporan/herdr-pocket/internal/fakeherdr"
-	"github.com/tsoporan/herdr-pocket/internal/herdr"
-	"github.com/tsoporan/herdr-pocket/internal/hub"
-	"github.com/tsoporan/herdr-pocket/internal/queue"
-	"github.com/tsoporan/herdr-pocket/internal/server"
-	agentstart "github.com/tsoporan/herdr-pocket/internal/start"
+	"github.com/tsoporan/pocketewe/internal/audit"
+	"github.com/tsoporan/pocketewe/internal/fakeherdr"
+	"github.com/tsoporan/pocketewe/internal/herdr"
+	"github.com/tsoporan/pocketewe/internal/hub"
+	"github.com/tsoporan/pocketewe/internal/queue"
+	"github.com/tsoporan/pocketewe/internal/server"
+	agentstart "github.com/tsoporan/pocketewe/internal/start"
 )
 
 // Herd pass 3 integration tests for start: fake-herdr, the hub, the

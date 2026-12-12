@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tsoporan/herdr-pocket/internal/herdr"
+	"github.com/tsoporan/pocketewe/internal/herdr"
 )
 
 // Screens: agent.read returns, in order, the text set with SetScreen, then

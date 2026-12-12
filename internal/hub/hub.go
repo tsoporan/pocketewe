@@ -37,10 +37,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tsoporan/herdr-pocket/internal/herdr"
-	"github.com/tsoporan/herdr-pocket/internal/queue"
-	"github.com/tsoporan/herdr-pocket/internal/start"
-	"github.com/tsoporan/herdr-pocket/internal/transcript"
+	"github.com/tsoporan/pocketewe/internal/herdr"
+	"github.com/tsoporan/pocketewe/internal/queue"
+	"github.com/tsoporan/pocketewe/internal/start"
+	"github.com/tsoporan/pocketewe/internal/transcript"
 )
 
 // Agent is one agent row as the app sees it (WebSocket contract v1).

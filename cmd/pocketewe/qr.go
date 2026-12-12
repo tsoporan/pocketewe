@@ -10,7 +10,7 @@ import (
 
 	"rsc.io/qr"
 
-	"github.com/tsoporan/herdr-pocket/internal/tailnet"
+	"github.com/tsoporan/pocketewe/internal/tailnet"
 )
 
 // qrQuiet is the light border around the code, in modules. The standard
@@ -20,7 +20,7 @@ const qrQuiet = 2
 func runQR(_ context.Context, args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("qr", flag.ContinueOnError)
 	stateDir := fs.String("state-dir", tailnet.DefaultStateDir(), "directory for the tailnet node, status and audit log")
-	fs.Usage = func() { fmt.Fprintln(fs.Output(), "usage: herdr-pocket qr [--state-dir DIR]") }
+	fs.Usage = func() { fmt.Fprintln(fs.Output(), "usage: pocketewe qr [--state-dir DIR]") }
 	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
@@ -28,7 +28,7 @@ func runQR(_ context.Context, args []string, stdout io.Writer) error {
 	// only changes if the node is renamed, so a stale file still has it.
 	st, err := tailnet.ReadStatus(*stateDir)
 	if err != nil || st.FQDN == "" {
-		return errors.New("no address yet: sign in first with `herdr-pocket login`")
+		return errors.New("no address yet: sign in first with `pocketewe login`")
 	}
 	if st.HTTPSOff {
 		fmt.Fprintln(stdout, tailnet.HTTPSHint)

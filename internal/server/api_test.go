@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tsoporan/herdr-pocket/internal/herdr"
-	"github.com/tsoporan/herdr-pocket/internal/hub"
-	"github.com/tsoporan/herdr-pocket/internal/push"
-	"github.com/tsoporan/herdr-pocket/internal/server"
+	"github.com/tsoporan/pocketewe/internal/herdr"
+	"github.com/tsoporan/pocketewe/internal/hub"
+	"github.com/tsoporan/pocketewe/internal/push"
+	"github.com/tsoporan/pocketewe/internal/server"
 )
 
 // Herd pass 1: POST /api/answer, a notification's Allow once or Don't allow. w1:p1 is a Bash permission prompt with

@@ -11,7 +11,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/tsoporan/herdr-pocket/internal/service"
+	"github.com/tsoporan/pocketewe/internal/service"
 )
 
 // unitEnvVars are copied into the unit when set, so the service finds the
@@ -45,7 +45,7 @@ func runInstall(ctx context.Context, args []string, stdout io.Writer) error {
 		own, serveArgs = args[:i], args[i+1:]
 	}
 	fs := flag.NewFlagSet("install", flag.ContinueOnError)
-	manager := serviceFlags(fs, "herdr-pocket install [-- server flags...]")
+	manager := serviceFlags(fs, "pocketewe install [-- server flags...]")
 	if err := parseFlags(fs, own); err != nil {
 		return err
 	}
@@ -68,7 +68,7 @@ func runInstall(ctx context.Context, args []string, stdout io.Writer) error {
 	}
 	if err := m.Install(ctx, unit); err != nil {
 		if errors.Is(err, service.ErrForeignUnit) {
-			return fmt.Errorf("%w; move it aside to install herdr-pocket", err)
+			return fmt.Errorf("%w; move it aside to install pocketewe", err)
 		}
 		return err
 	}
@@ -76,8 +76,8 @@ func runInstall(ctx context.Context, args []string, stdout io.Writer) error {
 	// login must look in the service's state dir, or it would sign in a
 	// second node of its own.
 	login := loginCommand(serveFlag(serveArgs, "state-dir"), serveFlag(serveArgs, "hostname"))
-	fmt.Fprintf(stdout, "Run `%s` for the Tailscale sign-in link, or watch `journalctl --user -u herdr-pocket`.\n", login)
-	fmt.Fprintln(stdout, "Once it's signed in, `herdr-pocket qr` shows its address as a QR code to scan with your phone.")
+	fmt.Fprintf(stdout, "Run `%s` for the Tailscale sign-in link, or watch `journalctl --user -u pocketewe`.\n", login)
+	fmt.Fprintln(stdout, "Once it's signed in, `pocketewe qr` shows its address as a QR code to scan with your phone.")
 	return nil
 }
 

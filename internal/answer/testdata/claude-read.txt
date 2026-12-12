@@ -1,17 +1,17 @@
-❯ What does the button say? /home/dev/.local/state/herdr-pocket/uploads/k3x9q2mw7t.png
+❯ What does the button say? /home/dev/.local/state/pocketewe/uploads/k3x9q2mw7t.png
 
 ● Reading 1 file… (ctrl+o to expand)
-  ⎿  ~/.local/state/herdr-pocket/uploads/k3x9q2mw7t.png
+  ⎿  ~/.local/state/pocketewe/uploads/k3x9q2mw7t.png
 
 ────────────────────────────────────────────────────────────────────────────────
  Read file
 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
- Read(/home/dev/.local/state/herdr-pocket/uploads/k3x9q2mw7t.png)
+ Read(/home/dev/.local/state/pocketewe/uploads/k3x9q2mw7t.png)
 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
 
  Do you want to proceed?
  ❯ 1. Yes
-   2. Yes, allow reading from /home/dev/.local/state/herdr-pocket/uploads during this session
+   2. Yes, allow reading from /home/dev/.local/state/pocketewe/uploads during this session
    3. No
 
  Esc to cancel · Tab to amend

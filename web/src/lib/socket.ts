@@ -337,7 +337,7 @@ export function connect(hooks: Hooks, url: URL = defaultUrl(), timing: Timing = 
       try {
         msg = JSON.parse(e.data) as ServerMessage;
       } catch (err) {
-        console.error("herdr-pocket: bad message", err);
+        console.error("pocketewe: bad message", err);
         return;
       }
       if (msg.type === "ack") {

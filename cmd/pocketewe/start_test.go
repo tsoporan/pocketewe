@@ -9,8 +9,8 @@ import (
 
 	"github.com/coder/websocket/wsjson"
 
-	"github.com/tsoporan/herdr-pocket/internal/fakeherdr"
-	"github.com/tsoporan/herdr-pocket/internal/hub"
+	"github.com/tsoporan/pocketewe/internal/fakeherdr"
+	"github.com/tsoporan/pocketewe/internal/hub"
 )
 
 func TestParseKinds(t *testing.T) {

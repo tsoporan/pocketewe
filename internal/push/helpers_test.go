@@ -21,10 +21,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tsoporan/herdr-pocket/internal/push/pushtest"
+	"github.com/tsoporan/pocketewe/internal/push/pushtest"
 )
 
-const testOrigin = "https://herdr-pocket.example-tailnet.ts.net"
+const testOrigin = "https://pocketewe.example-tailnet.ts.net"
 
 // clock is a fake Now.
 type clock struct {

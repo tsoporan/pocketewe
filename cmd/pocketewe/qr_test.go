@@ -7,13 +7,13 @@ import (
 
 	"rsc.io/qr"
 
-	"github.com/tsoporan/herdr-pocket/internal/tailnet"
+	"github.com/tsoporan/pocketewe/internal/tailnet"
 )
 
 // TestRenderQRMatchesCode reads the half blocks back into modules and checks
 // every one against the encoder's bitmap, quiet zone included.
 func TestRenderQRMatchesCode(t *testing.T) {
-	const url = "https://herdr-pocket.example-tailnet.ts.net"
+	const url = "https://pocketewe.example-tailnet.ts.net"
 	out, err := renderQR(url)
 	if err != nil {
 		t.Fatal(err)
@@ -51,12 +51,12 @@ func TestRenderQRMatchesCode(t *testing.T) {
 }
 
 func TestQRCommand(t *testing.T) {
-	stateDir := stateWith(t, tailnet.StatusFile{State: "running", FQDN: "herdr-pocket.example-tailnet.ts.net.", PID: os.Getpid()}, false)
+	stateDir := stateWith(t, tailnet.StatusFile{State: "running", FQDN: "pocketewe.example-tailnet.ts.net.", PID: os.Getpid()}, false)
 	out, err := run(t, "qr", "--state-dir", stateDir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"█", "https://herdr-pocket.example-tailnet.ts.net\n", "Install Tailscale"} {
+	for _, want := range []string{"█", "https://pocketewe.example-tailnet.ts.net\n", "Install Tailscale"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("qr output lacks %q:\n%s", want, out)
 		}
@@ -65,7 +65,7 @@ func TestQRCommand(t *testing.T) {
 
 func TestQRCommandNotSignedIn(t *testing.T) {
 	_, err := run(t, "qr", "--state-dir", t.TempDir())
-	if err == nil || !strings.Contains(err.Error(), "herdr-pocket login") {
+	if err == nil || !strings.Contains(err.Error(), "pocketewe login") {
 		t.Errorf("qr with no status = %v, want a hint to log in", err)
 	}
 }

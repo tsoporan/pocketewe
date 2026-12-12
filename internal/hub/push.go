@@ -5,9 +5,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tsoporan/herdr-pocket/internal/herdr"
-	"github.com/tsoporan/herdr-pocket/internal/push"
-	"github.com/tsoporan/herdr-pocket/internal/transcript"
+	"github.com/tsoporan/pocketewe/internal/herdr"
+	"github.com/tsoporan/pocketewe/internal/push"
+	"github.com/tsoporan/pocketewe/internal/transcript"
 )
 
 // Pusher is what the hub feeds the push engine (*push.Service): the full

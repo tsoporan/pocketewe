@@ -28,8 +28,8 @@
   } = $props();
 
   const SIZES = [9, 10.5, 12, 14];
-  const SIZE_KEY = "herdr-pocket:term-size";
-  const WRAP_KEY = "herdr-pocket:term-wrap";
+  const SIZE_KEY = "pocketewe:term-size";
+  const WRAP_KEY = "pocketewe:term-wrap";
   let size = $state(readNumber(SIZE_KEY, 1));
   let wrap = $state(readNumber(WRAP_KEY, 0) === 1);
 

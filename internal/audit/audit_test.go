@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/tsoporan/herdr-pocket/internal/audit"
+	"github.com/tsoporan/pocketewe/internal/audit"
 )
 
 func TestRecord(t *testing.T) {

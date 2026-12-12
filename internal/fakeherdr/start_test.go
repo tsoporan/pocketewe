@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tsoporan/herdr-pocket/internal/answer"
-	"github.com/tsoporan/herdr-pocket/internal/herdr"
+	"github.com/tsoporan/pocketewe/internal/answer"
+	"github.com/tsoporan/pocketewe/internal/herdr"
 )
 
 // Everything here talks to fake-herdr on a temp socket; names are invented.

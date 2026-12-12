@@ -29,7 +29,7 @@ import (
 
 	webpush "github.com/SherClockHolmes/webpush-go"
 
-	"github.com/tsoporan/herdr-pocket/internal/answer"
+	"github.com/tsoporan/pocketewe/internal/answer"
 )
 
 // The push dir and its files.

@@ -16,12 +16,12 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
-	"github.com/tsoporan/herdr-pocket/internal/audit"
-	"github.com/tsoporan/herdr-pocket/internal/fakeherdr"
-	"github.com/tsoporan/herdr-pocket/internal/herdr"
-	"github.com/tsoporan/herdr-pocket/internal/hub"
-	"github.com/tsoporan/herdr-pocket/internal/queue"
-	"github.com/tsoporan/herdr-pocket/internal/tailnet"
+	"github.com/tsoporan/pocketewe/internal/audit"
+	"github.com/tsoporan/pocketewe/internal/fakeherdr"
+	"github.com/tsoporan/pocketewe/internal/herdr"
+	"github.com/tsoporan/pocketewe/internal/hub"
+	"github.com/tsoporan/pocketewe/internal/queue"
+	"github.com/tsoporan/pocketewe/internal/tailnet"
 )
 
 // Both serve paths open the queue in the state dir and run it: an item
@@ -242,11 +242,11 @@ func TestDevQueue(t *testing.T) {
 			}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			start := strings.Count(logs.String(), "herdr-pocket --dev on")
+			start := strings.Count(logs.String(), "pocketewe --dev on")
 			errc := make(chan error, 1)
 			go func() { errc <- dispatch(ctx, args, io.Discard) }()
 			deadline := time.Now().Add(10 * time.Second)
-			for strings.Count(logs.String(), "herdr-pocket --dev on") == start {
+			for strings.Count(logs.String(), "pocketewe --dev on") == start {
 				select {
 				case err := <-errc:
 					t.Fatalf("--dev returned before serving: %v", err)

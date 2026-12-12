@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { imageText, withImages } from "./images";
 
-const a = "/home/dev/.local/state/herdr-pocket/uploads/k3x7q2mw7tabcdef.png";
-const b = "/home/dev/.local/state/herdr-pocket/uploads/zz2345abcdefghij.jpg";
+const a = "/home/dev/.local/state/pocketewe/uploads/k3x7q2mw7tabcdef.png";
+const b = "/home/dev/.local/state/pocketewe/uploads/zz2345abcdefghij.jpg";
 
 describe("withImages", () => {
   test("puts the paths after the text", () => {

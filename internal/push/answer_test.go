@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tsoporan/herdr-pocket/internal/answer"
+	"github.com/tsoporan/pocketewe/internal/answer"
 )
 
 // The answer buttons (herd pass 1): a blocked alert for a Bash permission

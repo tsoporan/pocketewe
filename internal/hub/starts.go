@@ -4,7 +4,7 @@ import (
 	"context"
 	"reflect"
 
-	"github.com/tsoporan/herdr-pocket/internal/start"
+	"github.com/tsoporan/pocketewe/internal/start"
 )
 
 // Starter is the start runner (*start.Runner) as the hub carries it: its

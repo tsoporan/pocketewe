@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tsoporan/herdr-pocket/internal/server"
-	"github.com/tsoporan/herdr-pocket/internal/upload"
+	"github.com/tsoporan/pocketewe/internal/server"
+	"github.com/tsoporan/pocketewe/internal/upload"
 )
 
 type uploadReply struct {

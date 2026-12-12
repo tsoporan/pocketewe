@@ -9,7 +9,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/tsoporan/herdr-pocket/internal/tailnet"
+	"github.com/tsoporan/pocketewe/internal/tailnet"
 )
 
 // logoutNode opens the node in <state>/tsnet and logs it out of the
@@ -33,7 +33,7 @@ func runLogout(ctx context.Context, args []string, stdout io.Writer) error {
 	}
 	unlock, err := tailnet.Lock(*stateDir)
 	if errors.Is(err, tailnet.ErrLocked) {
-		return errors.New("herdr-pocket is running; stop it first (systemctl --user stop herdr-pocket), then log out")
+		return errors.New("pocketewe is running; stop it first (systemctl --user stop pocketewe), then log out")
 	}
 	if err != nil {
 		return err
@@ -48,6 +48,6 @@ func runLogout(ctx context.Context, args []string, stdout io.Writer) error {
 	if err := os.Rename(nodeDir, backup); err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "Logged out: herdr-pocket left the tailnet. Its old node state is in %s; delete it when you're sure.\n", backup)
+	fmt.Fprintf(stdout, "Logged out: pocketewe left the tailnet. Its old node state is in %s; delete it when you're sure.\n", backup)
 	return nil
 }

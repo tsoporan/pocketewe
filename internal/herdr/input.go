@@ -108,7 +108,7 @@ func (c *Client) Focus(ctx context.Context, target string) error {
 	return c.Call(ctx, "agent.focus", params, nil)
 }
 
-// validKeys are the logical key names herdr-pocket sends. herdr validates
+// validKeys are the logical key names pocketewe sends. herdr validates
 // every key before writing and has more names than these, but neither the
 // protocol 22 schema nor `herdr agent send-keys --help` lists them; the help
 // names only esc (escape also accepted). Each one here was sent to a shell
@@ -126,7 +126,7 @@ var validKeys = map[string]bool{
 	"5": true, "6": true, "7": true, "8": true, "9": true,
 }
 
-// ValidKey reports whether key is a logical key name herdr-pocket may send.
+// ValidKey reports whether key is a logical key name pocketewe may send.
 func ValidKey(key string) bool { return validKeys[key] }
 
 // ValidateKeys returns an error naming the first key ValidKey refuses, or for

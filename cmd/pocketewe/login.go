@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tsoporan/herdr-pocket/internal/service"
-	"github.com/tsoporan/herdr-pocket/internal/tailnet"
+	"github.com/tsoporan/pocketewe/internal/service"
+	"github.com/tsoporan/pocketewe/internal/tailnet"
 )
 
 // startNodeForLogin signs the node in from the foreground while login holds
@@ -44,7 +44,7 @@ var linkWait = 10 * time.Second
 func runLogin(ctx context.Context, args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("login", flag.ContinueOnError)
 	stateDir := fs.String("state-dir", tailnet.DefaultStateDir(), "directory for the tailnet node, status and audit log")
-	hostname := fs.String("hostname", "herdr-pocket", "tailnet node name, used when the node is new")
+	hostname := fs.String("hostname", "pocketewe", "tailnet node name, used when the node is new")
 	systemctl := fs.String("systemctl", "systemctl", "") // hidden, for tests
 	if err := parseFlags(fs, args); err != nil {
 		return err
@@ -118,13 +118,13 @@ func waitForSignIn(ctx context.Context, stateDir, again string, stdout io.Writer
 			return err
 		}
 		if !info.running {
-			return errors.New("herdr-pocket stopped before it was signed in")
+			return errors.New("pocketewe stopped before it was signed in")
 		}
 		if st := info.status; st != nil {
 			switch st.State {
 			case tailnet.StateRunning:
 				if first {
-					fmt.Fprintf(stdout, "herdr-pocket is already signed in as %s\n", appURL(st.FQDN))
+					fmt.Fprintf(stdout, "pocketewe is already signed in as %s\n", appURL(st.FQDN))
 					fmt.Fprintf(stdout, "To sign in again, stop it with `systemctl --user stop %s`, run `%s`, then start it again.\n", service.Name, again)
 					return nil
 				}
@@ -132,12 +132,12 @@ func waitForSignIn(ctx context.Context, stateDir, again string, stdout io.Writer
 				return printPhoneSetup(stdout, appURL(st.FQDN))
 			case tailnet.StateNeedsLogin:
 				if st.AuthURL != "" && st.AuthURL != shown {
-					fmt.Fprintf(stdout, "Open this link to add herdr-pocket to your tailnet: %s\n", st.AuthURL)
+					fmt.Fprintf(stdout, "Open this link to add pocketewe to your tailnet: %s\n", st.AuthURL)
 					shown = st.AuthURL
 				} else if st.AuthURL == "" && !waiting && time.Since(since) > linkWait {
 					// A starting node gets its link in a moment; a running
 					// one whose key lapsed may never get one.
-					fmt.Fprintf(stdout, "herdr-pocket needs signing in; waiting for its link. If none appears, stop it with `systemctl --user stop %s` and run `%s`.\n", service.Name, again)
+					fmt.Fprintf(stdout, "pocketewe needs signing in; waiting for its link. If none appears, stop it with `systemctl --user stop %s` and run `%s`.\n", service.Name, again)
 					waiting = true
 				}
 			}
@@ -154,7 +154,7 @@ func waitForSignIn(ctx context.Context, stateDir, again string, stdout io.Writer
 // loginCommand is the login command line for a state dir and hostname, each
 // left out when empty (the default).
 func loginCommand(stateDir, hostname string) string {
-	cmd := "herdr-pocket login"
+	cmd := "pocketewe login"
 	if stateDir != "" {
 		cmd += " --state-dir " + shellQuote(stateDir)
 	}

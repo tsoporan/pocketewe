@@ -1,7 +1,7 @@
-# herdr-pocket recipes. Fake-herdr always gets an explicit temp socket:
+# pocketewe recipes. Fake-herdr always gets an explicit temp socket:
 # $HERDR_SOCKET_PATH is the real herdr.
 
-fake_socket := env("XDG_RUNTIME_DIR") / "herdr-pocket-fake.sock"
+fake_socket := env("XDG_RUNTIME_DIR") / "pocketewe-fake.sock"
 demo_script := "internal/fakeherdr/testdata/demo-script.json"
 # The fixture agents' transcripts. ~/.claude is searched too, read-only; the
 # fixtures' invented session ids never match a real transcript.
@@ -11,13 +11,13 @@ agy_fixtures := "internal/fakeherdr/testdata/agy"
 # The fixture Codex threads; --dev reads them in place of ~/.codex.
 codex_fixtures := "internal/fakeherdr/testdata/codex"
 # just dev's copy of them, with the times moved up to now so ages read minutes.
-claude_fresh := env("XDG_RUNTIME_DIR") / "herdr-pocket-fake-claude"
+claude_fresh := env("XDG_RUNTIME_DIR") / "pocketewe-fake-claude"
 dev_addr := "127.0.0.1:8390"
 vite_port := "5173"
 vite_origin := "http://localhost:" + vite_port
 vite_origin_ip := "http://127.0.0.1:" + vite_port
 # --dev writes its audit log here, never in the real node's state dir.
-dev_state := env("XDG_RUNTIME_DIR") / "herdr-pocket-dev-state"
+dev_state := env("XDG_RUNTIME_DIR") / "pocketewe-dev-state"
 
 # List recipes
 default:
@@ -48,10 +48,10 @@ doctor:
     if command -v bun >/dev/null; then ok "Bun $(bun --version)"; else no "Bun" "Install Bun, which builds the web app: https://bun.sh"; fi
     if command -v herdr >/dev/null; then
         if herdr status server 2>/dev/null | grep -q '^status: running'; then ok "herdr $(herdr --version | cut -d' ' -f2), running"
-        else no "herdr is installed but not running" "Start it with \`herdr\`; herdr-pocket reads its agents from herdr's socket."; fi
-    else no "herdr" "Install herdr, the terminal workspace herdr-pocket remote-controls: https://herdr.dev"; fi
+        else no "herdr is installed but not running" "Start it with \`herdr\`; pocketewe reads its agents from herdr's socket."; fi
+    else no "herdr" "Install herdr, the terminal workspace pocketewe remote-controls: https://herdr.dev"; fi
     if systemctl --user show-environment >/dev/null 2>&1; then ok "systemd user services"
-    else no "systemd user services" "\`just install\` runs herdr-pocket as a systemd user service; without one, run \`bin/herdr-pocket\` yourself."; fi
+    else no "systemd user services" "\`just install\` runs pocketewe as a systemd user service; without one, run \`bin/pocketewe\` yourself."; fi
     if [ "$bad" = 0 ]; then echo "Ready for \`just install\`."; else exit 1; fi
 
 # Build the web bundle, then the binaries into ./bin
@@ -59,11 +59,11 @@ build:
     cd web && bun install --frozen-lockfile && bun run build
     go build -o bin/ ./cmd/...
 
-# Install herdr-pocket on PATH (go install, so $GOBIN) and (re)install the
+# Install pocketewe on PATH (go install, so $GOBIN) and (re)install the
 # systemd user service to run that copy; dev builds in ./bin leave it alone
 install: doctor build
-    go install ./cmd/herdr-pocket
-    "$(go env GOBIN)/herdr-pocket" install
+    go install ./cmd/pocketewe
+    "$(go env GOBIN)/pocketewe" install
 
 # Run fake-herdr on a temp socket, replaying the demo script
 fake:
@@ -85,12 +85,12 @@ dev:
     done
     # The demo script starts claude ready, codex at the trust dialog (asks
     # first) and gemini not installed (a timeout), all after 4 s.
-    bin/herdr-pocket --dev --dev-addr {{dev_addr}} --kinds claude,codex,gemini --dev-origin {{vite_origin}} --dev-origin {{vite_origin_ip}} --herdr-socket {{fake_socket}} --claude-config-dir {{claude_fresh}} --agy-home {{agy_fixtures}} --codex-home {{codex_fixtures}} --hostname studio --state-dir {{dev_state}} &
+    bin/pocketewe --dev --dev-addr {{dev_addr}} --kinds claude,codex,gemini --dev-origin {{vite_origin}} --dev-origin {{vite_origin_ip}} --herdr-socket {{fake_socket}} --claude-config-dir {{claude_fresh}} --agy-home {{agy_fixtures}} --codex-home {{codex_fixtures}} --hostname studio --state-dir {{dev_state}} &
     cd web && bun run dev --host 127.0.0.1 --port {{vite_port}} --strictPort
 
 # The --dev server against the real herdr, read-only: it refuses all input
 run-real: build
-    bin/herdr-pocket --dev --dev-addr {{dev_addr}} --read-only --state-dir {{dev_state}}
+    bin/pocketewe --dev --dev-addr {{dev_addr}} --read-only --state-dir {{dev_state}}
 
 # No --dev: the node signs in with a link and serves HTTPS on the tailnet.
 # Agents and tests never run this.
@@ -98,4 +98,4 @@ run-real: build
 # COORDINATOR ONLY: starts a real tailnet node in the real state dir
 [confirm("This starts a real tailnet node in the real state dir. Continue?")]
 serve-tailnet *args: build
-    bin/herdr-pocket serve {{args}}
+    bin/pocketewe serve {{args}}

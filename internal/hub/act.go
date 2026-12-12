@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/tsoporan/herdr-pocket/internal/answer"
-	"github.com/tsoporan/herdr-pocket/internal/herdr"
+	"github.com/tsoporan/pocketewe/internal/answer"
+	"github.com/tsoporan/pocketewe/internal/herdr"
 )
 
 // What the server needs to act on an agent safely. The hub never sends

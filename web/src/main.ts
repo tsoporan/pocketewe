@@ -15,5 +15,5 @@ mount(App, { target: document.getElementById("app")! });
 
 // Push needs the service worker (src/sw.ts, built to /sw.js). vite dev doesn't serve it.
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
-  navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch((err) => console.error("herdr-pocket: service worker", err));
+  navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch((err) => console.error("pocketewe: service worker", err));
 }

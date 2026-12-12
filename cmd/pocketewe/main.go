@@ -1,18 +1,18 @@
-// Command herdr-pocket serves the herdr-pocket PWA and its WebSocket, and
+// Command pocketewe serves the pocketewe PWA and its WebSocket, and
 // installs and signs in its own tailnet node.
 //
-//	herdr-pocket [serve] [flags]     run the server (the default)
-//	herdr-pocket install [-- flags]  write and start the systemd user unit
-//	herdr-pocket uninstall           stop and remove the unit
-//	herdr-pocket login               sign the node in to the tailnet
-//	herdr-pocket logout              remove the node from the tailnet
-//	herdr-pocket status              show the service and node state
-//	herdr-pocket qr                  show the app's address as a QR code for a phone
-//	herdr-pocket version
+//	pocketewe [serve] [flags]     run the server (the default)
+//	pocketewe install [-- flags]  write and start the systemd user unit
+//	pocketewe uninstall           stop and remove the unit
+//	pocketewe login               sign the node in to the tailnet
+//	pocketewe logout              remove the node from the tailnet
+//	pocketewe status              show the service and node state
+//	pocketewe qr                  show the app's address as a QR code for a phone
+//	pocketewe version
 //
 // serve --dev is plain HTTP on a loopback address with a fake identity, for UI work:
 //
-//	herdr-pocket --dev [--dev-addr 127.0.0.1:8390] [--dev-origin http://localhost:5173]... [--herdr-socket PATH] [--hostname NAME]
+//	pocketewe --dev [--dev-addr 127.0.0.1:8390] [--dev-origin http://localhost:5173]... [--herdr-socket PATH] [--hostname NAME]
 //	             [--claude-config-dir DIR]... [--read-only] [--state-dir DIR] [--dev-role controller|reader] [--dev-expiry 9d]
 //	             [--kinds claude,codex]
 //
@@ -42,19 +42,19 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/tsoporan/herdr-pocket/internal/answer"
-	"github.com/tsoporan/herdr-pocket/internal/audit"
-	"github.com/tsoporan/herdr-pocket/internal/herdr"
-	"github.com/tsoporan/herdr-pocket/internal/hub"
-	"github.com/tsoporan/herdr-pocket/internal/push"
-	"github.com/tsoporan/herdr-pocket/internal/queue"
-	"github.com/tsoporan/herdr-pocket/internal/server"
-	"github.com/tsoporan/herdr-pocket/internal/start"
-	"github.com/tsoporan/herdr-pocket/internal/tabs"
-	"github.com/tsoporan/herdr-pocket/internal/tailnet"
-	"github.com/tsoporan/herdr-pocket/internal/transcript"
-	"github.com/tsoporan/herdr-pocket/internal/upload"
-	"github.com/tsoporan/herdr-pocket/web"
+	"github.com/tsoporan/pocketewe/internal/answer"
+	"github.com/tsoporan/pocketewe/internal/audit"
+	"github.com/tsoporan/pocketewe/internal/herdr"
+	"github.com/tsoporan/pocketewe/internal/hub"
+	"github.com/tsoporan/pocketewe/internal/push"
+	"github.com/tsoporan/pocketewe/internal/queue"
+	"github.com/tsoporan/pocketewe/internal/server"
+	"github.com/tsoporan/pocketewe/internal/start"
+	"github.com/tsoporan/pocketewe/internal/tabs"
+	"github.com/tsoporan/pocketewe/internal/tailnet"
+	"github.com/tsoporan/pocketewe/internal/transcript"
+	"github.com/tsoporan/pocketewe/internal/upload"
+	"github.com/tsoporan/pocketewe/web"
 )
 
 // commands are the subcommands other than serve. Each parses its own args.
@@ -78,10 +78,10 @@ func main() {
 	case err == errUsage: // the flag package already printed why
 		os.Exit(2)
 	case errors.Is(err, errUsage):
-		fmt.Fprintf(os.Stderr, "herdr-pocket: %v\n", err)
+		fmt.Fprintf(os.Stderr, "pocketewe: %v\n", err)
 		os.Exit(2)
 	default:
-		fmt.Fprintf(os.Stderr, "herdr-pocket: %v\n", err)
+		fmt.Fprintf(os.Stderr, "pocketewe: %v\n", err)
 		os.Exit(1)
 	}
 }
@@ -121,7 +121,7 @@ func parseFlags(fs *flag.FlagSet, args []string) error {
 }
 
 func serve(ctx context.Context, args []string) error {
-	fs := flag.NewFlagSet("herdr-pocket", flag.ContinueOnError)
+	fs := flag.NewFlagSet("pocketewe", flag.ContinueOnError)
 	dev := fs.Bool("dev", false, "serve plain HTTP on a loopback address with a fake identity, for UI work")
 	devAddr := fs.String("dev-addr", "127.0.0.1:8390", "loopback address for --dev")
 	var extraOrigins []string
@@ -133,7 +133,7 @@ func serve(ctx context.Context, args []string) error {
 		return nil
 	})
 	socket := fs.String("herdr-socket", "", "herdr socket (default $HERDR_SOCKET_PATH, then ~/.config/herdr/herdr.sock)")
-	hostname := fs.String("hostname", "herdr-pocket", "tailnet node name; with --dev the default host shown is this machine's hostname")
+	hostname := fs.String("hostname", "pocketewe", "tailnet node name; with --dev the default host shown is this machine's hostname")
 	agyHome := fs.String("agy-home", transcript.DefaultAgyHome(), "Antigravity CLI's home, whose brain/ holds agy's sessions (read-only; \"\" reads none)")
 	codexHome := fs.String("codex-home", transcript.DefaultCodexHome(), "Codex's home, whose sessions/ holds its threads (read-only; \"\" reads none)")
 	var claudeDirs []string
@@ -148,7 +148,7 @@ func serve(ctx context.Context, args []string) error {
 	readOnly := fs.Bool("read-only", false, "refuse every input from the app; only read herdr")
 	nameTabs := fs.Bool("name-tabs", false, "name each herdr tab after its agent's session title, while the tab still has a default name (off by default; not with --read-only)")
 	kindsFlag := fs.String("kinds", "claude,codex", "the agent kinds the app may start, comma-separated, from herdr's list")
-	stateDir := fs.String("state-dir", tailnet.DefaultStateDir(), "directory for the tailnet node, status, audit log, push and work queue (with --dev: $XDG_RUNTIME_DIR/herdr-pocket-dev-state, and a work queue per herdr socket)")
+	stateDir := fs.String("state-dir", tailnet.DefaultStateDir(), "directory for the tailnet node, status, audit log, push and work queue (with --dev: $XDG_RUNTIME_DIR/pocketewe-dev-state, and a work queue per herdr socket)")
 	devRole := fs.String("dev-role", "controller", "with --dev, the fake viewer's role: controller or reader")
 	var devExpiry *time.Duration
 	fs.Func("dev-expiry", "with --dev, a fake node key expiry this far ahead, such as 9d or 36h", func(v string) error {
@@ -230,7 +230,7 @@ func devStateDir() string {
 		}
 		dir = cache
 	}
-	return filepath.Join(dir, "herdr-pocket-dev-state")
+	return filepath.Join(dir, "pocketewe-dev-state")
 }
 
 // parseDays is time.ParseDuration plus whole days ("9d").
@@ -278,7 +278,7 @@ func runVersion(_ context.Context, args []string, stdout io.Writer) error {
 	if info, ok := debug.ReadBuildInfo(); ok {
 		version = info.Main.Version
 	}
-	fmt.Fprintln(stdout, "herdr-pocket", version)
+	fmt.Fprintln(stdout, "pocketewe", version)
 	return nil
 }
 
@@ -421,14 +421,14 @@ func runDev(ctx context.Context, addr, socketFlag, host string, extraOrigins, cl
 	if readOnly {
 		mode = ", read-only"
 	}
-	log.Printf("herdr-pocket --dev on http://%s as %s (herdr %s, protocol %d%s; transcripts from %s; audit in %s)", ln.Addr(), opts.role, pong.Version, pong.Protocol, mode, strings.Join(claudeDirs, ", "), opts.stateDir)
+	log.Printf("pocketewe --dev on http://%s as %s (herdr %s, protocol %d%s; transcripts from %s; audit in %s)", ln.Addr(), opts.role, pong.Version, pong.Protocol, mode, strings.Join(claudeDirs, ", "), opts.stateDir)
 	return serveHTTP(ctx, ln, handler)
 }
 
 // devPushOrigin is --dev's VAPID subscriber. push.Open wants an https URL
 // (webpush-go would make anything else a mailto:), and the dev page's own
 // origin is plain http, so this is a name that can't resolve.
-const devPushOrigin = "https://herdr-pocket-dev.invalid"
+const devPushOrigin = "https://pocketewe-dev.invalid"
 
 // devOrigins are the browser origins of the dev server's own page.
 func devOrigins(port string) []string {

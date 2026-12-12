@@ -17,10 +17,10 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
-	"github.com/tsoporan/herdr-pocket/internal/audit"
-	"github.com/tsoporan/herdr-pocket/internal/hub"
-	"github.com/tsoporan/herdr-pocket/internal/server"
-	"github.com/tsoporan/herdr-pocket/internal/tailnet"
+	"github.com/tsoporan/pocketewe/internal/audit"
+	"github.com/tsoporan/pocketewe/internal/hub"
+	"github.com/tsoporan/pocketewe/internal/server"
+	"github.com/tsoporan/pocketewe/internal/tailnet"
 )
 
 // M4 auth, roles and audit, through a fake Identity.
@@ -311,7 +311,7 @@ func TestBadOriginForTailnetHost(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_, resp, err := websocket.Dial(ctx, e.url+"/ws", &websocket.DialOptions{
-		HTTPHeader: http.Header{"Origin": {"https://herdr-pocket.evil.example"}},
+		HTTPHeader: http.Header{"Origin": {"https://pocketewe.evil.example"}},
 	})
 	if err == nil || resp == nil || resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("dial with a foreign origin: %v, want 403", err)

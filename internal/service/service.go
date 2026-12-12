@@ -1,4 +1,4 @@
-// Package service writes and removes herdr-pocket's systemd user unit.
+// Package service writes and removes pocketewe's systemd user unit.
 //
 // Every systemctl call goes through Manager.Systemctl, so tests point it at
 // a fake script and a temp unit dir and never reach the real systemd.
@@ -16,21 +16,21 @@ import (
 )
 
 // Name is the unit's name.
-const Name = "herdr-pocket.service"
+const Name = "pocketewe.service"
 
 // Marker is the first line of every unit this package writes. A unit
 // without it belongs to someone else and is never overwritten or removed.
-const Marker = "# Managed by herdr-pocket install; herdr-pocket uninstall removes it."
+const Marker = "# Managed by pocketewe install; pocketewe uninstall removes it."
 
-// ErrForeignUnit means the unit file exists but herdr-pocket didn't write it.
-var ErrForeignUnit = errors.New("unit was not written by herdr-pocket install")
+// ErrForeignUnit means the unit file exists but pocketewe didn't write it.
+var ErrForeignUnit = errors.New("unit was not written by pocketewe install")
 
 // ErrNotInstalled means there is no unit file.
-var ErrNotInstalled = errors.New("herdr-pocket is not installed")
+var ErrNotInstalled = errors.New("pocketewe is not installed")
 
 // Unit is what goes into the unit file.
 type Unit struct {
-	// Binary is the absolute path of the herdr-pocket binary.
+	// Binary is the absolute path of the pocketewe binary.
 	Binary string
 	// Args follow Binary in ExecStart.
 	Args []string
@@ -50,7 +50,7 @@ func (u Unit) Render() string {
 	var b strings.Builder
 	b.WriteString(Marker + "\n")
 	b.WriteString("[Unit]\n")
-	b.WriteString("Description=herdr-pocket: herdr agents on your phone over the tailnet\n")
+	b.WriteString("Description=pocketewe: herdr agents on your phone over the tailnet\n")
 	b.WriteString("\n[Service]\n")
 	b.WriteString("ExecStart=" + strings.Join(words, " ") + "\n")
 	for _, e := range u.Env {

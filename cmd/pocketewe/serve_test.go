@@ -18,10 +18,10 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
-	"github.com/tsoporan/herdr-pocket/internal/audit"
-	"github.com/tsoporan/herdr-pocket/internal/fakeherdr"
-	"github.com/tsoporan/herdr-pocket/internal/hub"
-	"github.com/tsoporan/herdr-pocket/internal/tailnet"
+	"github.com/tsoporan/pocketewe/internal/audit"
+	"github.com/tsoporan/pocketewe/internal/fakeherdr"
+	"github.com/tsoporan/pocketewe/internal/hub"
+	"github.com/tsoporan/pocketewe/internal/tailnet"
 )
 
 // The serve path end to end: real flags, lock, fake-herdr, hub, server and
@@ -430,7 +430,7 @@ func TestServeTailnetAlreadyRunning(t *testing.T) {
 	orig := newNode
 	t.Cleanup(func() { newNode = orig })
 	newNode = func(tailnet.Config) node { t.Error("node made while locked"); return failingNode{errors.New("no")} }
-	if _, err := run(t, "--state-dir", stateDir); err == nil || err.Error() != "herdr-pocket is already running" {
+	if _, err := run(t, "--state-dir", stateDir); err == nil || err.Error() != "pocketewe is already running" {
 		t.Fatalf("err %v", err)
 	}
 }
