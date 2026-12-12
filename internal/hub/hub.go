@@ -202,14 +202,17 @@ type Hub struct {
 	watched    map[string]*paneWatch
 	answered   map[string]claim // pane → the last question answered
 	online     bool
-	keyExpiry  *time.Time   // the node key's; nil when expiry is off
-	expiry     *Expiry      // last published
-	pusher     Pusher       // nil: push is off
-	queue      Queuer       // nil: the queue is off
-	queueItems []queue.Item // last published
-	starter    Starter      // nil: starting agents is off
-	startKinds []StartKind
-	starts     []start.Job // last published
+	keyExpiry  *time.Time // the node key's; nil when expiry is off
+	expiry     *Expiry    // last published
+	pusher     Pusher     // nil: push is off
+	// promptsSent is when the app last sent each pane a prompt that its
+	// session hasn't shown yet (PromptSent).
+	promptsSent map[string]time.Time
+	queue       Queuer       // nil: the queue is off
+	queueItems  []queue.Item // last published
+	starter     Starter      // nil: starting agents is off
+	startKinds  []StartKind
+	starts      []start.Job // last published
 	// listed is set by the first agent.list; pushFed and queueFed once the
 	// pusher and the queue have had an agent set. The push engine takes its
 	// first set as the baseline (no alerts for states already there), and
@@ -479,6 +482,7 @@ func (h *Hub) applyLists(agents []herdr.Agent, workspaces []herdr.Workspace, sna
 			}
 		}
 		r.catchUp = false
+		h.typedLocked(r, a.Focused, snaps[a.PaneID])
 		r.raw = a
 		r.snap = snaps[a.PaneID]
 		r.line = Line(r.raw, r.snap, now)
@@ -545,6 +549,7 @@ func (h *Hub) applyTranscriptLocked(paneID string, snap *transcript.Snapshot) bo
 	if same && r.raw.AgentStatus != herdr.StatusWorking {
 		return false
 	}
+	h.typedLocked(r, r.raw.Focused, snap)
 	r.snap = snap
 	line := Line(r.raw, snap, h.now())
 	changed := !same || line != r.line

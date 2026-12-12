@@ -58,9 +58,12 @@ describe("pushAction", () => {
     });
   });
 
-  test("done replaces quietly", () => {
-    const a = pushAction({ kind: "done", tag: "agent-w1:p2", title: "Fix test", body: "Finished · web", url: "/#agent=w1%3Ap2" });
-    expect(a.do === "show" && a.options.renotify).toBe(false);
+  test("done buzzes unless the server says it needn't", () => {
+    const done = { kind: "done", tag: "finished", title: "2 agents finished", body: "one\ntwo", url: "/" };
+    const loud = pushAction(parsePayload(JSON.stringify(done)));
+    expect(loud.do === "show" && [loud.options.renotify, loud.options.silent]).toEqual([true, undefined]);
+    const quiet = pushAction(parsePayload(JSON.stringify({ ...done, silent: true })));
+    expect(quiet.do === "show" && [quiet.options.renotify, quiet.options.silent]).toEqual([false, true]);
   });
 
   test("expiry and test open the app's root", () => {

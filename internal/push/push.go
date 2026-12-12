@@ -67,10 +67,13 @@ type Quiet struct {
 
 // Settings are one device's push choices.
 type Settings struct {
-	Blocked     bool   `json:"blocked"`
-	Done        bool   `json:"done"`
-	Quiet       *Quiet `json:"quiet"`
-	DeskMinutes int    `json:"desk_minutes"` // 0 turns desk suppression off
+	Blocked bool   `json:"blocked"`
+	Done    bool   `json:"done"`
+	Quiet   *Quiet `json:"quiet"`
+	// DeskMinutes is how long after the last sign of someone at the computer
+	// an agent that finished waits, and a question of the focused agent; 0
+	// turns that off.
+	DeskMinutes int `json:"desk_minutes"`
 }
 
 // DefaultSettings: blocked on, done off, no quiet hours, 5 desk minutes.
@@ -109,6 +112,8 @@ type Agent struct {
 	// Said is the start of the agent's last message, plain text, for a
 	// Finished push's body; "" when its session isn't read.
 	Said string
+	// Asks is set when that message ends by asking for something.
+	Asks bool
 }
 
 // Config configures a Service.
@@ -122,7 +127,10 @@ type Config struct {
 	Now        func() time.Time
 	// Settle and Cooldown default to 3 s and 60 s when zero.
 	Settle, Cooldown time.Duration
-	Logf             func(string, ...any)
+	// BuzzEvery is how often the Finished notification may buzz; 15 min
+	// when zero.
+	BuzzEvery time.Duration
+	Logf      func(string, ...any)
 	// Question and CanAct give a blocked alert its answer buttons (herd
 	// pass 1): Question re-reads the pane's question as the alert is sent
 	// (hub.Question), and CanAct says whether a subscription's identity may
@@ -172,7 +180,8 @@ type Service struct {
 	subs     map[string]*record
 	panes    map[string]*paneState
 	slots    map[slotKey]*slot
-	observed bool // the first Observe is a baseline: no alerts for states already there
+	finished map[string]*finished // by subscription
+	observed bool                 // the first Observe is a baseline: no alerts for states already there
 	// restored is pending.json as Open found it, for the baseline; nil
 	// after it. savedPending is what pending.json holds now.
 	restored     map[slotKey]string
@@ -197,6 +206,9 @@ func Open(stateDir string, cfg Config) (*Service, error) {
 	if cfg.Cooldown == 0 {
 		cfg.Cooldown = defaultCoolOff
 	}
+	if cfg.BuzzEvery == 0 {
+		cfg.BuzzEvery = defaultBuzzEvery
+	}
 	if cfg.Logf == nil {
 		cfg.Logf = func(string, ...any) {}
 	}
@@ -208,13 +220,14 @@ func Open(stateDir string, cfg Config) (*Service, error) {
 		return nil, err
 	}
 	s := &Service{
-		cfg:    cfg,
-		dir:    dir,
-		client: cfg.HTTPClient,
-		wake:   make(chan struct{}, 1),
-		subs:   map[string]*record{},
-		panes:  map[string]*paneState{},
-		slots:  map[slotKey]*slot{},
+		cfg:      cfg,
+		dir:      dir,
+		client:   cfg.HTTPClient,
+		wake:     make(chan struct{}, 1),
+		subs:     map[string]*record{},
+		panes:    map[string]*paneState{},
+		slots:    map[slotKey]*slot{},
+		finished: map[string]*finished{},
 	}
 	if s.client == nil {
 		s.client = safeClient()

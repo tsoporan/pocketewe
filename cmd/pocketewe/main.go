@@ -452,7 +452,10 @@ func devQueueDir(stateDir, socket string) string {
 // only to show the items: the caller must not Run it, and its Prompt refuses
 // anyway, so lined-up items never reach herdr from run-real.
 func openQueue(stateDir string, h *hub.Hub, client *herdr.Client, auditLog *audit.Log, readOnly bool, canAct func(push.Who) bool) (*queue.Queue, error) {
-	prompt := client.Prompt
+	prompt := func(ctx context.Context, paneID, text string) error {
+		h.PromptSent(paneID)
+		return client.Prompt(ctx, paneID, text)
+	}
 	if readOnly {
 		prompt = func(context.Context, string, string) error { return errReadOnlyQueue }
 	}

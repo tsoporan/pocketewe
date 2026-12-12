@@ -320,7 +320,7 @@ func TestDoneOnlyWhenEnabled(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("done pushes: %d, want 1", len(got))
 	}
-	want := message{Kind: "done", Tag: "agent-w1-p2", Title: "api tests", Body: "Finished · orchard", URL: "/#agent=w1-p2"}
+	want := message{Kind: "done", Tag: "finished", Title: "api tests", Body: "Finished · orchard", URL: "/#agent=w1-p2"}
 	if got[0].msg != want || got[0].urgency != "normal" {
 		t.Fatalf("done %+v urgency %q", got[0].msg, got[0].urgency)
 	}

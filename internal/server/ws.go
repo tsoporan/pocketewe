@@ -446,6 +446,7 @@ func (s *wsHandler) do(ctx context.Context, who viewer, m inbound) *AckError {
 		if strings.TrimSpace(m.Text) == "" {
 			return fail(CodeInvalidRequest, "empty prompt")
 		}
+		s.hub.PromptSent(m.PaneID)
 		return fromHerdr(s.input.Prompt(ctx, m.PaneID, m.Text))
 	case "keys":
 		if err := herdr.ValidateKeys(m.Keys); err != nil {
@@ -579,6 +580,7 @@ func (s *wsHandler) answer(ctx context.Context, a answerArgs) *AckError {
 	if _, err := s.hub.WaitStatus(wait, a.paneID, func(st herdr.Status) bool { return st != herdr.StatusBlocked }); err != nil {
 		return fail(CodeStillBlocked, "the agent is still waiting, so the note wasn't sent")
 	}
+	s.hub.PromptSent(a.paneID)
 	if e := fromHerdr(s.input.Prompt(ctx, a.paneID, note)); e != nil {
 		if e.Code == CodeAgentBlocked {
 			return fail(CodeStillBlocked, "the agent is waiting again, so the note wasn't sent")

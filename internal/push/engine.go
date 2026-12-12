@@ -120,7 +120,8 @@ func (s *Service) Observe(agents []Agent) {
 	s.poke()
 }
 
-// FocusEvent records a herdr focus event, or an agent.focus from the app.
+// FocusEvent records a sign of someone at the computer: a herdr focus event,
+// an agent.focus from the app, or a prompt typed into the focused agent.
 func (s *Service) FocusEvent(at time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -142,6 +143,12 @@ func (s *Service) Seen(owner, node, paneID string) {
 			sl.shown = false
 		}
 	}
+	for id, f := range s.finished {
+		if r := s.subs[id]; r != nil && r.Login == owner && r.Node == node {
+			f.drop(paneID)
+		}
+	}
+	s.poke()
 }
 
 // SetExpiry sets the node key's expiry; nil means expiry is off.
@@ -279,9 +286,15 @@ func (s *Service) step(ctx context.Context) time.Time {
 			// every step.
 			sl.markAlerted(a)
 			sl.lastAlert = now
-			jobs = append(jobs, job{subID: r.ID, endpoint: r.Endpoint, keys: r.Keys, msg: alertMessage(a, s.canView(r.who())), agent: a, who: r.who()})
+			if a.Status == statusDone {
+				s.finishedLocked(r.ID).add(a)
+				continue
+			}
+			jobs = append(jobs, job{subID: r.ID, endpoint: r.Endpoint, keys: r.Keys, msg: blockedMessage(a), agent: a, who: r.who()})
 		}
 	}
+
+	jobs = append(jobs, s.finishedJobsLocked(now, soonest)...)
 
 	expiryJobs, marksChanged, expiryNext := s.expiryLocked(now)
 	jobs = append(jobs, expiryJobs...)
@@ -378,7 +391,7 @@ func (s *Service) holdLocked(r *record, sl *slot, a Agent, now time.Time) time.T
 	if !sl.lastAlert.IsZero() {
 		later(sl.lastAlert.Add(s.cfg.Cooldown))
 	}
-	if d := r.Settings.DeskMinutes; d > 0 && a.Focused && !s.lastFocus.IsZero() {
+	if d := r.Settings.DeskMinutes; d > 0 && (a.Focused || a.Status == statusDone) && !s.lastFocus.IsZero() {
 		later(s.lastFocus.Add(time.Duration(d) * time.Minute))
 	}
 	if r.quiet != nil {

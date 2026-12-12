@@ -62,6 +62,8 @@ type message struct {
 	// Answer is set only on a blocked alert that may be answered from the
 	// notification (Service.addAnswers).
 	Answer *answerKeys `json:"answer,omitempty"`
+	// Silent updates the notification without a sound or a buzz.
+	Silent bool `json:"silent,omitempty"`
 }
 
 // clip cuts v to at most n runes, ending a cut one with an ellipsis.
@@ -92,20 +94,11 @@ func withWorkspace(words, workspace string) string {
 	return words + " · " + workspace
 }
 
-// alertMessage is a's alert. show lets the body carry what the agent said
-// (Service.canView).
-func alertMessage(a Agent, show bool) message {
-	m := message{Kind: kindBlocked, Tag: agentTag(a.PaneID), Title: agentTitle(a), URL: agentURL(a.PaneID)}
-	if a.Status == statusDone {
-		m.Kind, m.Body = kindDone, withWorkspace("Finished", a.Workspace)
-		if show && a.Said != "" {
-			m.Body = a.Said
-		}
-	} else {
-		// With buttons, Service.addAnswers replaces this.
-		m.Body = withWorkspace("Asks you a question", a.Workspace) + ". Tap to answer."
-	}
-	return m
+// blockedMessage is a blocked agent's alert. Service.addAnswers replaces its
+// body with the question, for someone who may see it.
+func blockedMessage(a Agent) message {
+	return message{Kind: kindBlocked, Tag: agentTag(a.PaneID), Title: agentTitle(a), URL: agentURL(a.PaneID),
+		Body: withWorkspace("Asks you a question", a.Workspace) + ". Tap to answer."}
 }
 
 func clearMessage(a Agent) message {
@@ -127,11 +120,11 @@ func expiryMessage(days int) message {
 		URL:  "/"}
 }
 
-func urgency(kind string) webpush.Urgency {
-	switch kind {
-	case kindBlocked:
+func urgency(m message) webpush.Urgency {
+	switch {
+	case m.Kind == kindBlocked:
 		return webpush.UrgencyHigh
-	case kindClear:
+	case m.Kind == kindClear || m.Silent:
 		return webpush.UrgencyLow
 	}
 	return webpush.UrgencyNormal
@@ -163,7 +156,7 @@ func (s *Service) deliver(ctx context.Context, j job) error {
 			Subscriber:      s.cfg.Origin,
 			Topic:           topic(j.msg.Tag),
 			TTL:             pushTTL,
-			Urgency:         urgency(j.msg.Kind),
+			Urgency:         urgency(j.msg),
 			VAPIDPublicKey:  s.pub,
 			VAPIDPrivateKey: s.priv,
 		})

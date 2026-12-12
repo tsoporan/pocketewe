@@ -75,4 +75,8 @@ test("staleNotifications closes alerts whose agent moved on", () => {
     { tag: "agent-w1:p2", data: null }, // no data: kept
   ];
   expect(staleNotifications(shown, agents).map((x) => x.tag)).toEqual(["agent-w1:p2", "agent-w9:p9", "agent-w1:p4"]);
+  // The Finished one covers every agent: it goes when none is done.
+  const finished = [n("finished", "done")];
+  expect(staleNotifications(finished, agents)).toEqual([]);
+  expect(staleNotifications(finished, { "w1:p3": agent("w1:p3", "idle") })).toEqual(finished);
 });

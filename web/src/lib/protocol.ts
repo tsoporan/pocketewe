@@ -55,13 +55,14 @@ export interface WebPushSubscription {
   keys: { p256dh: string; auth: string };
 }
 
-/** The decrypted push payload the service worker gets. It never carries prompt or output text. */
+/** The decrypted push payload the service worker gets. */
 export interface PushPayload {
   kind: "blocked" | "done" | "clear" | "expiry" | "test";
-  tag: string; // "agent-<pane_id>" for an agent
+  tag: string; // "agent-<pane_id>" for a blocked agent, "finished" for those that finished
   title: string;
   body: string;
   url: string; // "/#agent=<pane_id>", or "/"
+  silent?: true; // updates the notification without a sound
   answer?: PushAnswer; // blocked only: a Bash permission prompt a controller can answer from the notification
 }
 

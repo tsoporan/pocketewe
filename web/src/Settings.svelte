@@ -323,7 +323,7 @@
       <h2 id="desk">At the desk</h2>
       <div class="group">
         <label class="row">
-          <span class="label">Not while I'm at that agent on the computer</span>
+          <span class="label">Wait while I'm at the computer</span>
           <select
             name="desk-minutes"
             class="field"

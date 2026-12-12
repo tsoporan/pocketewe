@@ -55,6 +55,41 @@ func (h *Hub) focusEventLocked() {
 	}
 }
 
+// PromptSent records that the app, not someone at the computer, is sending
+// paneID a prompt.
+func (h *Hub) PromptSent(paneID string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.promptsSent == nil {
+		h.promptsSent = map[string]time.Time{}
+	}
+	h.promptsSent[paneID] = h.now()
+}
+
+// promptWait is how long a prompt the app sent may take to show in the
+// agent's session.
+const promptWait = 10 * time.Minute
+
+// typedLocked tells the push engine someone is at the computer when snap
+// has a newer prompt than r's, typed into the agent focused in herdr. One
+// the app sent doesn't count. Call it before r.snap changes; callers hold
+// h.mu.
+func (h *Hub) typedLocked(r *record, focused bool, snap *transcript.Snapshot) {
+	if r.snap == nil || snap == nil || !snap.TurnStart.After(r.snap.TurnStart) {
+		return
+	}
+	id := r.raw.PaneID
+	if sent, ok := h.promptsSent[id]; ok {
+		delete(h.promptsSent, id)
+		if h.now().Sub(sent) < promptWait {
+			return
+		}
+	}
+	if focused && h.pusher != nil {
+		h.pusher.FocusEvent(snap.TurnStart)
+	}
+}
+
 // pushName is the push title: the kind's tag and the herdr agent name,
 // else the session's title (as the tab is named), else the agent kind's
 // label alone. Unlike Name it never falls back to the terminal title,
@@ -112,6 +147,7 @@ func (h *Hub) observePushLocked() {
 			PaneID:    r.raw.PaneID,
 			Name:      pushName(r.raw, r.snap),
 			Said:      pushSaid(r.snap),
+			Asks:      r.snap != nil && r.snap.LastAsks,
 			Workspace: h.rawWS[r.raw.WorkspaceID].Label,
 			Status:    string(r.raw.AgentStatus),
 			Seq:       r.pushSeq,

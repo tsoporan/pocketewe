@@ -276,8 +276,8 @@ export function deskLabel(minutes: number): string {
 
 /** What the desk setting does, under it. */
 export function deskCaption(minutes: number): string {
-  if (minutes === 0) return "Pushes go out even while you're at the agent.";
-  return `Held while that agent is focused in herdr and you switched to it in the last ${minutes} minutes. If it still needs you after that, the push goes out.`;
+  if (minutes === 0) return "Pushes go out even while you're at the computer.";
+  return `Switching panes in herdr, or typing to an agent there, counts as being at the computer for ${minutes} minutes. Finished agents wait until then, and come as one push if you haven't looked at them. A question waits only if you're at that agent.`;
 }
 
 /** The agent's last message ends in a question and it's waiting for the next one. */

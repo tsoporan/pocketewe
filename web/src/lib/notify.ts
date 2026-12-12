@@ -78,6 +78,7 @@ export function parsePayload(text: string | undefined): PushPayload | null {
     title: str(o.title),
     body: str(o.body),
     url: str(o.url),
+    ...(o.silent === true && { silent: true as const }),
     ...(answer && { answer }),
   };
 }
@@ -103,8 +104,9 @@ export function pushAction(payload: PushPayload | null): PushAction {
       body: payload.body,
       // An empty tag would make every untagged alert one notification; leave it out instead.
       ...(payload.tag && { tag: payload.tag }),
-      // A newer blocked alert for the same agent buzzes again; other kinds replace quietly.
-      renotify: payload.kind === "blocked" && Boolean(payload.tag),
+      // A newer alert under the same tag buzzes again, unless the server says it needn't.
+      renotify: (payload.kind === "blocked" || payload.kind === "done") && !payload.silent && Boolean(payload.tag),
+      ...(payload.silent && { silent: true }),
       icon: ICON,
       badge: BADGE,
       data,

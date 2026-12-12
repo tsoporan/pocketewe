@@ -55,7 +55,9 @@ export function tagPane(tag: string): string | null {
  * agents must come from a snapshot; an empty list closes every agent alert.
  */
 export function staleNotifications<N extends { tag: string; data: unknown }>(shown: readonly N[], agents: Agents): N[] {
+  const anyDone = Object.values(agents).some((a) => a?.status === "done");
   return shown.filter((n) => {
+    if (n.tag === "finished") return !anyDone;
     const pane = tagPane(n.tag);
     if (!pane) return false;
     const kind = typeof n.data === "object" && n.data !== null ? (n.data as Record<string, unknown>).kind : undefined;

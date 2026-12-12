@@ -120,8 +120,8 @@ test("testPushText", () => {
 test("desk words", () => {
   expect(deskLabel(0)).toBe("Off");
   expect(deskLabel(5)).toBe("5 min");
-  expect(deskCaption(0)).toBe("Pushes go out even while you're at the agent.");
-  expect(deskCaption(10)).toContain("in the last 10 minutes");
+  expect(deskCaption(0)).toBe("Pushes go out even while you're at the computer.");
+  expect(deskCaption(10)).toContain("for 10 minutes");
 });
 
 function item(state: QueueState, extra: Partial<QueueItem> = {}): QueueItem {
