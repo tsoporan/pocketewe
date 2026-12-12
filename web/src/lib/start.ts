@@ -269,7 +269,7 @@ export function startErrorText(error: RequestError): string {
     case "forbidden":
       return "You can view agents but not start them.";
     case "invalid_request":
-      return "pocketewe couldn’t send that.";
+      return "Pocket Ewe couldn’t send that.";
     case "disconnected":
       return "Not sent: no connection right now.";
     case "lost":

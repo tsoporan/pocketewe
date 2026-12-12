@@ -101,7 +101,7 @@ func viewerFrom(ctx context.Context) (viewer, bool) {
 }
 
 // forbiddenPage is all a stranger gets.
-const forbiddenPage = "pocketewe: this account or device is not allowed here.\n"
+const forbiddenPage = "Pocket Ewe: this account or device is not allowed here.\n"
 
 // authenticate runs WhoIs on every request, the app shell and assets
 // included, and refuses anyone the access rules don't name. A failed WhoIs

@@ -124,7 +124,7 @@ export function errorText(error: RequestError): string {
     case "herdr_error":
       return "herdr couldn't do that. Try again.";
     case "invalid_request":
-      return "pocketewe couldn't send that.";
+      return "Pocket Ewe couldn't send that.";
     case "queue_full":
       return "Its list is full. Remove one before lining up more.";
     case "queue_failed":

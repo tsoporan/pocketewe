@@ -13,7 +13,7 @@
 <button type="button" class="backdrop" aria-label="Close" onclick={ondone}></button>
 <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="expiry-title">
   <span class="handle" aria-hidden="true"></span>
-  <h2 id="expiry-title">Keep pocketewe signed in</h2>
+  <h2 id="expiry-title">Keep Pocket Ewe signed in</h2>
   <ol>
     <li>
       <span class="num" aria-hidden="true">1</span>
