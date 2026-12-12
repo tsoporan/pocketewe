@@ -66,6 +66,36 @@ func ack(t *testing.T, c *websocket.Conn, id string) server.Ack {
 	return waitFor(t, c, "ack", func(a server.Ack) bool { return a.ID == id })
 }
 
+// ackThenWorking reads until the ack for id, which must be OK, and a patch
+// with pane working have both come. The hub sends patches on its own clock,
+// so either can be first; ack alone would skip an early patch.
+func ackThenWorking(t *testing.T, c *websocket.Conn, id, pane string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	for acked, working := false, false; !acked || !working; {
+		var m struct {
+			Type string `json:"type"`
+			server.Ack
+			Agents map[string]*struct {
+				Status herdr.Status `json:"status"`
+			} `json:"agents"`
+		}
+		if err := wsjson.Read(ctx, c, &m); err != nil {
+			t.Fatalf("waiting for ack (%v) and %s working (%v): %v", acked, pane, working, err)
+		}
+		switch {
+		case m.Type == "ack" && m.ID == id:
+			if !m.OK {
+				t.Fatalf("ack %+v", m.Ack)
+			}
+			acked = true
+		case m.Type == "patch" && m.Agents[pane] != nil && m.Agents[pane].Status == herdr.StatusWorking:
+			working = true
+		}
+	}
+}
+
 func wantCode(t *testing.T, a server.Ack, code string) {
 	t.Helper()
 	if a.OK || a.Error == nil || a.Error.Code != code {
@@ -175,17 +205,11 @@ func TestAnswerSendsDigit(t *testing.T) {
 	c, d := watch(t, e, "w1:p1")
 	answer := map[string]string{"id": "a1", "type": "answer", "pane_id": "w1:p1", "question_id": d.Question.ID, "option": "1"}
 	send(t, c, answer)
-	if a := ack(t, c, "a1"); !a.OK {
-		t.Fatalf("ack %+v", a)
-	}
+	ackThenWorking(t, c, "a1", "w1:p1")
 	got := inputs(e.fake, "w1:p1")
 	if len(got) != 1 || got[0].Method != "agent.send_keys" || !slices.Equal(got[0].Keys, []string{"1"}) {
 		t.Fatalf("inputs %+v", got)
 	}
-	waitFor(t, c, "patch", func(p hub.Patch) bool {
-		a := p.Agents["w1:p1"]
-		return a != nil && a.Status == herdr.StatusWorking
-	})
 	// A second tap on the same question is refused, not sent.
 	answer["id"] = "a2"
 	send(t, c, answer)
@@ -547,10 +571,7 @@ func TestAnswerSeveralQuestions(t *testing.T) {
 		t.Fatalf("review %+v", q)
 	}
 	send(t, c, map[string]string{"id": "a4", "type": "answer", "pane_id": "w2:p1", "question_id": q.ID, "option": "1"})
-	if a := ack(t, c, "a4"); !a.OK {
-		t.Fatalf("ack %+v", a)
-	}
-	waitFor(t, c, "patch", func(p hub.Patch) bool { a := p.Agents["w2:p1"]; return a != nil && a.Status == herdr.StatusWorking })
+	ackThenWorking(t, c, "a4", "w2:p1")
 
 	var got []string
 	for _, in := range inputs(e.fake, "w2:p1") {
