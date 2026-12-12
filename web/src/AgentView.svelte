@@ -21,6 +21,7 @@
     prLabel,
     removeErrorText,
     replyChips,
+    sameAsk,
     sentLabel,
     sentSub,
     statusLabel,
@@ -94,6 +95,16 @@
     if (!stepping) return;
     const t = setTimeout(() => (stepping = null), STEP_WAIT);
     return () => clearTimeout(t);
+  });
+
+  // The agent asks again: the new question takes the confirmation's place, which
+  // would hide it and say the agent is working. Until the agent is seen to move
+  // on, the answered one read once more, or its screen halfway gone, isn't new.
+  let movedOn = false;
+  $effect(() => {
+    if (!sent) movedOn = false;
+    else if (!question) movedOn = true;
+    else if (question.id !== sent.question.id && (movedOn || (question.kind !== "unknown" && !sameAsk(question, sent.question)))) sent = null;
   });
 
   const shown = $derived(

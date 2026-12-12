@@ -115,6 +115,23 @@ func TestHerdrLossClosesSubscribers(t *testing.T) {
 	}
 }
 
+func TestNameOfCodex(t *testing.T) {
+	for title, want := range map[string]string{
+		"Format order dates | docs":                         "Format order dates",
+		"[ ! ] Action Required | Format order dates | docs": "Format order dates",
+		"docs": "docs",
+		"":     "Codex",
+	} {
+		if got := hub.Name(herdr.Agent{Agent: "codex", TerminalTitleStripped: title}); got != want {
+			t.Errorf("Name(%q) = %q, want %q", title, got, want)
+		}
+	}
+	// Another agent's title is its own words, bars and all.
+	if got := hub.Name(herdr.Agent{Agent: "claude", TerminalTitleStripped: "Compare A | B"}); got != "Compare A | B" {
+		t.Errorf("claude: %q", got)
+	}
+}
+
 func TestLine(t *testing.T) {
 	cases := []struct {
 		a    herdr.Agent

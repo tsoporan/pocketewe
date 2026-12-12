@@ -14,6 +14,16 @@ type TabTitle struct {
 	Title     string
 }
 
+// codexTitle is the thread's name in the terminal title Codex sets: "<thread
+// name> | <dir>", with "[ ! ] Action Required | " in front while it waits on
+// the person. A title without a name is returned as it is.
+func codexTitle(title string) string {
+	if parts := strings.Split(title, " | "); len(parts) >= 2 {
+		return strings.TrimSpace(parts[len(parts)-2])
+	}
+	return title
+}
+
 // TabTitles is one title per tab that has an agent with one: the session's
 // title (Claude Code, agy), else the terminal title Claude Code or Codex
 // sets (a session title, plus " | <repo>" for Codex, which is cut). A tab
@@ -43,12 +53,7 @@ func (h *Hub) TabTitles() []TabTitle {
 			case "claude":
 				title = a.TerminalTitleStripped
 			case "codex":
-				// "<thread name> | <dir>", with "[ . ] Action Required | "
-				// in front while it waits on the person.
-				title = a.TerminalTitleStripped
-				if parts := strings.Split(title, " | "); len(parts) >= 2 {
-					title = parts[len(parts)-2]
-				}
+				title = codexTitle(a.TerminalTitleStripped)
 			}
 			// Other kinds' terminal titles haven't been seen; one that shows
 			// the current step would rename the tab every few seconds.

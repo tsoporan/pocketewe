@@ -5,6 +5,7 @@ import {
   linkWords,
   cardLabel,
   replyChips,
+  sameAsk,
   followLabel,
   clearBody,
   composerPlaceholder,
@@ -242,4 +243,11 @@ test("linkWords says what each state means for what's on screen", () => {
 test("replyChips: Go ahead first, then each offered choice, each filling the field with its words", () => {
   expect(replyChips([])).toEqual([{ label: "Go ahead", text: "Yes, go ahead" }]);
   expect(replyChips(["Staging", "Dev first"]).map((c) => c.text)).toEqual(["Yes, go ahead", "Staging", "Dev first"]);
+});
+
+test("sameAsk compares what the sheet shows, not the id", () => {
+  const ask = { id: "1", kind: "permission" as const, title: "Allow this command?", where: "~/api", command: "ls", led_here: null, options: [] };
+  expect(sameAsk(ask, { ...ask, id: "2", led_here: "It looked around." })).toBe(true);
+  expect(sameAsk(ask, { ...ask, command: "ls -la" })).toBe(false);
+  expect(sameAsk(ask, { ...ask, title: "Allow this change?", command: null, context: "2 +gamma" })).toBe(false);
 });

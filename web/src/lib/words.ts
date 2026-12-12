@@ -1,6 +1,6 @@
 // The plain words the agent view and the answer sheet show. Pure functions.
 
-import type { QueueItem, QuestionOption, Status } from "./protocol";
+import type { QueueItem, Question, QuestionOption, Status } from "./protocol";
 import type { RequestError } from "./socket";
 
 /** "under a minute", "14 min", "2 h 5 min", "3 d". */
@@ -278,6 +278,12 @@ export function deskLabel(minutes: number): string {
 export function deskCaption(minutes: number): string {
   if (minutes === 0) return "Pushes go out even while you're at the computer.";
   return `Switching panes in herdr, or typing to an agent there, counts as being at the computer for ${minutes} minutes. Finished agents wait until then, and come as one push if you haven't looked at them. A question waits only if you're at that agent.`;
+}
+
+/** Whether two questions read the same on the screen, whatever their ids. */
+export function sameAsk(a: Question, b: Question): boolean {
+  const words = (q: Question) => JSON.stringify([q.kind, q.title, q.command, q.context ?? "", q.screen ?? "", q.options.map((o) => o.label)]);
+  return words(a) === words(b);
 }
 
 /** The agent's last message ends in a question and it's waiting for the next one. */
