@@ -26,6 +26,7 @@ import (
 	"github.com/tsoporan/pocketewe/internal/tailnet"
 	"github.com/tsoporan/pocketewe/internal/transcript"
 	"github.com/tsoporan/pocketewe/internal/upload"
+	"github.com/tsoporan/pocketewe/internal/usage"
 )
 
 // env is fake-herdr, a started hub and the server on a real loopback port.
@@ -100,6 +101,8 @@ type options struct {
 	// noUploads turns images off; otherwise they go to the state dir's
 	// uploads folder.
 	noUploads bool
+	// usage keeps the usage log, in the state dir.
+	usage bool
 }
 
 func start(t *testing.T) env { return startWith(t, options{}) }
@@ -163,6 +166,14 @@ func startWith(t *testing.T, o options) env {
 			t.Fatal(err)
 		}
 		cfg.Uploads = store
+	}
+	if o.usage {
+		l, err := usage.Open(stateDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { l.Close() })
+		cfg.Usage = l
 	}
 	var svc *push.Service
 	var sink *pushSink

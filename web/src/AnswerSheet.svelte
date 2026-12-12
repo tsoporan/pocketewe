@@ -3,6 +3,7 @@
   // AgentView keys it by the question id, so a new question starts with the
   // note closed and empty.
   import type { Question, QuestionOption } from "./lib/protocol";
+  import { usage } from "./lib/usage";
   import QuickKeys from "./QuickKeys.svelte";
 
   let {
@@ -36,6 +37,9 @@
     /** Another agent in Needs you; without one, Next goes back to the list and says so. */
     hasNext: boolean;
   } = $props();
+
+  // The sheet in the usage log, by its question (the server's log names it alike).
+  const layer = $derived(`answer ${question.kind} ${question.id.slice(0, 8)}`);
 
   // The option whose note field is open: "What it should do instead" for a
   // permission, the answer itself for a question's own-answer row.
@@ -76,7 +80,7 @@
 </script>
 
 {#if sent}
-  <section class="done rise" aria-live="polite">
+  <section class="done rise" aria-live="polite" {@attach usage.layer("answered")}>
     <div class="head">
       <span class="badge">
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" stroke="#e6fb04" stroke-width="2" fill="none" stroke-linecap="round"></path></svg>
@@ -92,7 +96,7 @@
     </div>
   </section>
 {:else}
-  <section class="sheet" aria-label="Answer">
+  <section class="sheet" aria-label="Answer" {@attach usage.layer(layer)}>
     <span class="handle" aria-hidden="true"></span>
     {#if several}
       <ol class="steps" aria-label="Questions">

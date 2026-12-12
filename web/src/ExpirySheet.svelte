@@ -1,6 +1,8 @@
 <script lang="ts">
   // "How to fix" for the expiry banner, styled as the answer sheet
   // (AnswerSheet.svelte). It overlays the Agents list.
+  import { usage } from "./lib/usage";
+
   let { ondone }: { ondone: () => void } = $props();
 
   function onKeydown(e: KeyboardEvent) {
@@ -11,7 +13,7 @@
 <svelte:window onkeydown={onKeydown} />
 
 <button type="button" class="backdrop" aria-label="Close" onclick={ondone}></button>
-<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="expiry-title">
+<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="expiry-title" {@attach usage.layer("how to fix")}>
   <span class="handle" aria-hidden="true"></span>
   <h2 id="expiry-title">Keep Pocket Ewe signed in</h2>
   <ol>

@@ -1,15 +1,19 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { type Agents, applyPatch, fromSnapshot, sections } from "./lib/agents";
   import type { Detail, Expiry, QueueItem, Role, ServerMessage, StartJob, StartKind, Workspace } from "./lib/protocol";
   import { staleNotifications } from "./lib/push";
   import { agentItems, waitingCount } from "./lib/queue";
-  import { NEW_HASH, SETTINGS_HASH, parseRoute } from "./lib/route";
+  import { Outbox, aboutWords } from "./lib/feedback";
+  import { NEW_HASH, SETTINGS_HASH, parseRoute, takeTapped } from "./lib/route";
   import { workspaceList } from "./lib/start";
   import { connect, type Link } from "./lib/socket";
+  import { usage } from "./lib/usage";
   import { expiryBody, expiryTitle, linkWords } from "./lib/words";
   import AgentRow from "./AgentRow.svelte";
   import AgentView from "./AgentView.svelte";
   import ExpirySheet from "./ExpirySheet.svelte";
+  import Feedback from "./Feedback.svelte";
   import NewTask from "./NewTask.svelte";
   import Settings from "./Settings.svelte";
 
@@ -32,6 +36,8 @@
   // True once a snapshot has arrived, so the agents are the server's and not the empty start.
   let loaded = $state(false);
   let fixOpen = $state(false);
+  // The server keeps the usage log and takes feedback.
+  let logs = $state(false);
   // A snapshot has arrived on the current socket (watches go out only then).
   let connected = $state(false);
   // The link as the socket reports it, and when the last frame came.
@@ -75,6 +81,9 @@
         vapidKey = msg.push?.vapid_public_key || null;
         loaded = true;
         connected = true;
+        logs = msg.usage === true;
+        usage.enable(logs);
+        if (logs) void outbox.flush(socket.request);
         break;
       case "patch":
         agents = applyPatch(agents, msg);
@@ -104,12 +113,36 @@
     }
   }
 
+  // The usage log (lib/usage.ts): where it sends, and the screen it stamps each
+  // event with. Untracked: an effect that records isn't about the agents.
+  usage.connect(
+    (events) => connected && socket.report({ type: "usage", events }),
+    () =>
+      untrack(() => {
+        const agent = paneId ? agents[paneId] : undefined;
+        return { view: route.view, ...(paneId ? { pane: paneId } : {}), ...(agent ? { status: agent.status } : {}) };
+      }),
+    storage(),
+  );
+  function storage(): Storage | null {
+    try {
+      return localStorage;
+    } catch {
+      return null; // blocked
+    }
+  }
+
   // The last list stays on screen while disconnected.
-  const socket = connect({
-    onMessage,
-    onDown: () => (connected = false),
-    onLink: (l) => (link = l),
-  });
+  const socket = usage.wrap(
+    connect({
+      onMessage,
+      onDown: () => (connected = false),
+      onLink: (l) => {
+        if (l.state !== link.state) usage.record("link", { state: l.state });
+        link = l;
+      },
+    }),
+  );
   $effect(() => () => socket.close());
 
   // Back in view, or back online: reconnect now (a fresh socket after a long time away,
@@ -137,8 +170,81 @@
     };
   });
 
+  // Notes written in the app, kept here until the server has them.
+  const outbox = new Outbox(storage());
+  // A notification's tap opens a marked link; the mark is noted and taken off.
+  function noteTapped() {
+    const hash = takeTapped(location.hash);
+    if (hash === null) return;
+    history.replaceState(null, "", hash);
+    usage.record("from_notification");
+  }
+  // Every tap, field and trip away, noted in one place.
   $effect(() => {
-    const onHash = () => (route = parseRoute(location.hash));
+    let since = Date.now();
+    usage.record("opened", { width: innerWidth, height: innerHeight });
+    noteTapped();
+    const onClick = (e: MouseEvent) => usage.tap(e.target);
+    const onInput = (e: Event) => usage.typed(e.target);
+    const onLeave = () => usage.doneTyping(false);
+    const onVisible = () => {
+      const hidden = document.visibilityState === "hidden";
+      if (hidden) usage.doneTyping(false);
+      usage.record(hidden ? "hidden" : "shown", { secs: Math.round((Date.now() - since) / 1000) });
+      since = Date.now();
+      if (hidden) usage.leave(); // the phone soon cuts a hidden page's socket, and may close it
+    };
+    const onPageHide = () => usage.leave();
+    document.addEventListener("click", onClick, true);
+    document.addEventListener("input", onInput, true);
+    document.addEventListener("focusout", onLeave, true);
+    document.addEventListener("visibilitychange", onVisible);
+    addEventListener("pagehide", onPageHide);
+    return () => {
+      removeEventListener("pagehide", onPageHide);
+      document.removeEventListener("click", onClick, true);
+      document.removeEventListener("input", onInput, true);
+      document.removeEventListener("focusout", onLeave, true);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  });
+  $effect(() => {
+    void route;
+    usage.screen();
+  });
+
+  // What goes with a note: the screen as it is now, its words, and the way here.
+  function capture() {
+    const where = usage.where();
+    const agent = paneId ? agents[paneId] : undefined;
+    const words = (el: HTMLElement | null, max: number) => el?.innerText.trim().slice(0, max) ?? "";
+    const top = usage.top();
+    return {
+      about: aboutWords(where, agent?.name ?? null),
+      context: {
+        ...where,
+        ...(agent ? { agent: agent.agent, name: agent.name } : {}),
+        link: link.state,
+        ...(build ? { build } : {}),
+        size: `${innerWidth}x${innerHeight}`,
+        // What's on top first: the page under it can be long.
+        ...(top ? { top_text: words(top, 4000) } : {}),
+        page_text: words(document.getElementById("app"), top ? 2000 : 6000),
+        before: usage.recent(30),
+      },
+    };
+  }
+  async function saveFeedback(text: string, context: Record<string, unknown>): Promise<boolean> {
+    outbox.add({ id: crypto.randomUUID(), at: new Date().toISOString(), text, context });
+    await outbox.flush(socket.request);
+    return outbox.waiting === 0;
+  }
+
+  $effect(() => {
+    const onHash = () => {
+      noteTapped();
+      route = parseRoute(location.hash);
+    };
     addEventListener("hashchange", onHash);
     return () => removeEventListener("hashchange", onHash);
   });
@@ -260,6 +366,10 @@
   {#if fixOpen}
     <ExpirySheet ondone={() => (fixOpen = false)} />
   {/if}
+{/if}
+
+{#if logs}
+  <Feedback {capture} onsave={saveFeedback} />
 {/if}
 
 <style>

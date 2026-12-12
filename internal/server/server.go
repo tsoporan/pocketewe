@@ -24,6 +24,7 @@ import (
 	"github.com/tsoporan/pocketewe/internal/start"
 	"github.com/tsoporan/pocketewe/internal/tailnet"
 	"github.com/tsoporan/pocketewe/internal/upload"
+	"github.com/tsoporan/pocketewe/internal/usage"
 )
 
 // CSP is the policy on every response; nothing third-party loads at runtime.
@@ -66,6 +67,9 @@ type Config struct {
 	// Uploads keeps the images POST /api/upload takes. Nil turns images
 	// off: uploads are refused.
 	Uploads *upload.Store
+	// Usage records how the node's owner uses the app, and their feedback
+	// (--usage-log). Nil turns both off. No one else is ever recorded.
+	Usage *usage.Log
 }
 
 // Server is the app's handler.
@@ -98,7 +102,7 @@ func New(h *hub.Hub, static fs.FS, cfg Config) (*Server, error) {
 	}
 	reqs := newRequests()
 	mux := http.NewServeMux()
-	ws := &wsHandler{build: bundleID(static), owner: cfg.Owner, hub: h, origins: cfg.Origins, input: cfg.Input, audit: cfg.Audit, push: cfg.Push, queue: cfg.Queue, starts: cfg.Starts, uploads: cfg.Uploads, denyWait: denyWait, requests: reqs}
+	ws := &wsHandler{build: bundleID(static), owner: cfg.Owner, hub: h, origins: cfg.Origins, input: cfg.Input, audit: cfg.Audit, push: cfg.Push, queue: cfg.Queue, starts: cfg.Starts, uploads: cfg.Uploads, usage: cfg.Usage, denyWait: denyWait, requests: reqs}
 	mux.Handle("GET /ws", ws)
 	// The notification's answer checks its own, stricter origin (api.go).
 	mux.HandleFunc("POST /api/answer", ws.answerHTTP)

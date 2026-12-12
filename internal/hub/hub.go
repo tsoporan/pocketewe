@@ -93,7 +93,10 @@ type Snapshot struct {
 	Push *PushInfo `json:"push"`
 	// Build identifies the app bundle the server embeds; the server fills
 	// it in. An app that sees it change after a reconnect reloads itself.
-	Build      string      `json:"build,omitempty"`
+	Build string `json:"build,omitempty"`
+	// Usage is set when the server records this viewer's use of the app and
+	// takes their feedback. The server fills it in.
+	Usage      bool        `json:"usage,omitempty"`
 	Agents     []Agent     `json:"agents"`
 	Workspaces []Workspace `json:"workspaces"`
 	// Queue is the work lined up for agents: the unfinished items plus

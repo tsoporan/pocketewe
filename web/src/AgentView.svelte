@@ -31,6 +31,7 @@
   import LastMessage from "./LastMessage.svelte";
   import { imageText, prepareImage, uploadImage, withImages, type UploadResult } from "./lib/images";
   import { splitQuestion } from "./lib/message";
+  import { usage } from "./lib/usage";
   import QuickKeys from "./QuickKeys.svelte";
   import Terminal from "./Terminal.svelte";
 
@@ -515,7 +516,7 @@
 
   {#if menuOpen && !shown}
     <button type="button" class="backdrop" aria-label="Close menu" onclick={() => (menuOpen = false)}></button>
-    <div id="keys" class="menu" role="group" aria-label="More">
+    <div id="keys" class="menu" role="group" aria-label="More" {@attach usage.layer("menu")}>
       <button type="button" class="show-term" onclick={openTerminal}>
         <span>Show terminal</span>
         <span class="hint">exactly as on the desktop</span>

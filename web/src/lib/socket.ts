@@ -1,4 +1,4 @@
-import type { AckErrorCode, ClientMessage, PushSettings, RequestBody, ServerMessage, Watch } from "./protocol";
+import type { AckErrorCode, ClientMessage, PushSettings, RequestBody, ServerMessage, UsageReport, Watch } from "./protocol";
 
 /**
  * The link to the server, as the app shows it:
@@ -119,6 +119,8 @@ export type RequestResult = { ok: true; settings?: PushSettings; itemId?: string
 export interface Socket {
   /** Sends watch, unwatch and terminal; dropped while disconnected (the app re-sends them on the next snapshot). */
   watch(msg: Watch): void;
+  /** Sends events for the usage log; false when not connected, so they can wait. */
+  report(msg: UsageReport): boolean;
   /** Sends a request with a fresh id and resolves with its ack. Never rejects. */
   request(body: RequestBody): Promise<RequestResult>;
   /**
@@ -374,6 +376,7 @@ export function connect(hooks: Hooks, url: URL = defaultUrl(), timing: Timing = 
   open();
   return {
     watch: (msg) => void send(msg),
+    report: send,
     request(body) {
       const id = `r${nextId++}`;
       return new Promise((resolve) => {

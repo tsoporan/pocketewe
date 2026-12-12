@@ -54,6 +54,7 @@ import (
 	"github.com/tsoporan/pocketewe/internal/tailnet"
 	"github.com/tsoporan/pocketewe/internal/transcript"
 	"github.com/tsoporan/pocketewe/internal/upload"
+	"github.com/tsoporan/pocketewe/internal/usage"
 	"github.com/tsoporan/pocketewe/web"
 )
 
@@ -147,6 +148,7 @@ func serve(ctx context.Context, args []string) error {
 	tailscaleLogs := fs.Bool("tailscale-logs", false, "upload the node's own debug logs to log.tailscale.com, as a normal Tailscale client does (off by default)")
 	readOnly := fs.Bool("read-only", false, "refuse every input from the app; only read herdr")
 	nameTabs := fs.Bool("name-tabs", false, "name each herdr tab after its agent's session title, while the tab still has a default name (off by default; not with --read-only)")
+	usageLog := fs.Bool("usage-log", false, "keep a private log, in the state dir, of how you use the app and what you send from it, and show a Feedback button on every screen (off by default; only ever the node owner's use)")
 	kindsFlag := fs.String("kinds", "claude,codex", "the agent kinds the app may start, comma-separated, from herdr's list")
 	stateDir := fs.String("state-dir", tailnet.DefaultStateDir(), "directory for the tailnet node, status, audit log, push and work queue (with --dev: $XDG_RUNTIME_DIR/pocketewe-dev-state, and a work queue per herdr socket)")
 	devRole := fs.String("dev-role", "controller", "with --dev, the fake viewer's role: controller or reader")
@@ -197,7 +199,7 @@ func serve(ctx context.Context, args []string) error {
 	if !*dev {
 		return serveTailnet(ctx, tailnetOptions{
 			stateDir: *stateDir, hostname: *hostname, socket: *socket, claudeDirs: claudeDirs, agyHome: *agyHome, codexHome: *codexHome, nameTabs: *nameTabs,
-			readOnly: *readOnly, allow: allow, readers: readers, tailscaleLogs: *tailscaleLogs, kinds: kinds,
+			readOnly: *readOnly, allow: allow, readers: readers, tailscaleLogs: *tailscaleLogs, kinds: kinds, usageLog: *usageLog,
 		})
 	}
 	host := *hostname
@@ -211,7 +213,7 @@ func serve(ctx context.Context, args []string) error {
 	if *devRole != string(server.Controller) && *devRole != string(server.Reader) {
 		return fmt.Errorf("%w: --dev-role %q: want controller or reader", errUsage, *devRole)
 	}
-	opts := devOptions{agyHome: *agyHome, codexHome: *codexHome, nameTabs: *nameTabs, role: server.Role(*devRole), expiry: devExpiry, stateDir: *stateDir, kinds: kinds}
+	opts := devOptions{agyHome: *agyHome, codexHome: *codexHome, nameTabs: *nameTabs, role: server.Role(*devRole), expiry: devExpiry, stateDir: *stateDir, kinds: kinds, usageLog: *usageLog}
 	if !flagSet(fs, "state-dir") {
 		// --dev never touches the real node's state dir.
 		opts.stateDir = devStateDir()
@@ -254,6 +256,7 @@ type devOptions struct {
 	expiry    *time.Duration // nil: key expiry off
 	stateDir  string
 	kinds     []hub.StartKind // --kinds
+	usageLog  bool            // --usage-log
 }
 
 // The fake tailnet users --dev serves: the node's owner, or a reader.
@@ -356,6 +359,14 @@ func runDev(ctx context.Context, addr, socketFlag, host string, extraOrigins, cl
 		return err
 	}
 	cfg.Uploads = uploads
+	if opts.usageLog {
+		usageLog, err := usage.Open(opts.stateDir)
+		if err != nil {
+			return err
+		}
+		defer usageLog.Close()
+		cfg.Usage = usageLog
+	}
 	if opts.role == server.Reader {
 		cfg.Identity, cfg.Readers = devIdentity{peer: devReader}, []string{devReader.Login}
 	}

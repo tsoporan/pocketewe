@@ -22,6 +22,7 @@ import (
 	"github.com/tsoporan/pocketewe/internal/tailnet"
 	"github.com/tsoporan/pocketewe/internal/transcript"
 	"github.com/tsoporan/pocketewe/internal/upload"
+	"github.com/tsoporan/pocketewe/internal/usage"
 	"github.com/tsoporan/pocketewe/web"
 )
 
@@ -40,6 +41,7 @@ type tailnetOptions struct {
 	// tailscaleLogs is --tailscale-logs.
 	tailscaleLogs bool
 	kinds         []hub.StartKind // --kinds
+	usageLog      bool            // --usage-log
 }
 
 // node is the part of *tailnet.Node that serve uses.
@@ -135,6 +137,14 @@ func runTailnet(ctx context.Context, o tailnetOptions) error {
 		return err
 	}
 	cfg.Uploads = uploads
+	if o.usageLog {
+		usageLog, err := usage.Open(o.stateDir)
+		if err != nil {
+			return err
+		}
+		defer usageLog.Close()
+		cfg.Usage = usageLog
+	}
 	if o.readOnly {
 		cfg.Input = nil
 	}

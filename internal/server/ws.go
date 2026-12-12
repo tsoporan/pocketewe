@@ -25,6 +25,7 @@ import (
 	"github.com/tsoporan/pocketewe/internal/start"
 	"github.com/tsoporan/pocketewe/internal/tailnet"
 	"github.com/tsoporan/pocketewe/internal/upload"
+	"github.com/tsoporan/pocketewe/internal/usage"
 )
 
 const (
@@ -60,6 +61,7 @@ const (
 	CodeNameTaken       = "name_taken"       // start with a live agent's name, or a starting one's
 	CodeTooLong         = "too_long"         // start with a task over 4000 bytes
 	CodeUploadFailed    = "upload_failed"    // an image couldn't be saved
+	CodeNotSaved        = "not_saved"        // feedback couldn't be written
 	CodeStopped         = "stopped"          // an own answer stopped part way: the screen wasn't as the next step expected
 )
 
@@ -77,7 +79,8 @@ const maxOwnAnswer = 2000
 // socket (see read) and so must not hold up shutdown for long.
 const pushTestTimeout = 15 * time.Second
 
-// inbound is any app message. Only watch, unwatch and terminal have no id.
+// inbound is any app message. Only watch, unwatch, terminal and usage have
+// no id.
 type inbound struct {
 	ID         string   `json:"id"`
 	Type       string   `json:"type"`
@@ -101,6 +104,13 @@ type inbound struct {
 	WorkspaceID string `json:"workspace_id"`
 	Kind        string `json:"kind"`
 	Task        string `json:"task"`
+	// usage's: what was done in the app (internal/usage).
+	Events []json.RawMessage `json:"events"`
+	// feedback's (with Text): the app's id for the note, when it was
+	// written, and what was on screen.
+	NoteID  string          `json:"note_id"`
+	At      string          `json:"at"`
+	Context json.RawMessage `json:"context"`
 }
 
 // AckError is a failed request's reason.
@@ -140,6 +150,7 @@ type wsHandler struct {
 	queue    *queue.Queue  // nil: the queue is off
 	starts   *start.Runner // nil: starting agents is off
 	uploads  *upload.Store // nil: images are off
+	usage    *usage.Log    // nil: the usage log and feedback are off
 	denyWait time.Duration
 	requests *requests
 }
@@ -213,6 +224,7 @@ func (s *wsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer sub.Close()
 	snap.Role = string(who.role)
 	snap.Build = s.build
+	snap.Usage = s.logs(who)
 	if s.push != nil {
 		snap.Push = &hub.PushInfo{VAPIDPublicKey: s.push.VAPIDPublicKey()}
 		s.identify(who)
@@ -306,6 +318,15 @@ func (s *wsHandler) read(ctx context.Context, c *websocket.Conn, sub *hub.Subscr
 			sub.Unwatch(m.PaneID)
 		case "terminal":
 			sub.ShowTerminal(m.PaneID, m.Shown)
+		case "usage":
+			// Not a request: lost if the socket is, and not audited.
+			if !s.logs(who) || !s.requests.begin() {
+				continue
+			}
+			if err := s.usage.Events(who.peer.Node, m.Events); err != nil {
+				log.Printf("server: %v", err)
+			}
+			s.requests.end()
 		case "ping":
 			// The app's liveness probe: acked at once, not audited or logged.
 			if err := write(ctx, c, Ack{Type: "ack", ID: m.ID, OK: true}); err != nil {
@@ -348,6 +369,10 @@ func (s *wsHandler) read(ctx context.Context, c *websocket.Conn, sub *hub.Subscr
 						m.ItemID = id // the new item's, for the audit; empty if refused
 					}
 					s.ack(ctx, c, who, m, nil, e)
+					return
+				}
+				if m.Type == "feedback" {
+					s.ack(ctx, c, who, m, nil, s.doFeedback(who, m))
 					return
 				}
 				if m.Type == "start" {
@@ -405,7 +430,7 @@ func payload(m inbound) []byte {
 		return []byte(endpoint + "\n" + string(settings))
 	case "push.get", "push.unsubscribe", "push.test":
 		return []byte(m.Endpoint)
-	case "prompt", "text":
+	case "prompt", "text", "feedback":
 		return []byte(m.Text)
 	case "queue.add":
 		// The queue keeps and later sends the trimmed text; hashing the
@@ -420,6 +445,34 @@ func payload(m inbound) []byte {
 		return []byte(m.Option + "\n" + m.Note)
 	case "rename":
 		return []byte(m.Name)
+	}
+	return nil
+}
+
+// isOwner reports whether the viewer is the person the node belongs to, on
+// a device of their own.
+func (s *wsHandler) isOwner(who viewer) bool {
+	return s.owner != 0 && who.peer.UserID == s.owner && len(who.peer.Tags) == 0
+}
+
+// logs reports whether this viewer's use of the app is recorded: the log is
+// on, and it is the owner's own. Someone let in never is.
+func (s *wsHandler) logs(who viewer) bool { return s.usage != nil && s.isOwner(who) }
+
+// doFeedback keeps a note the owner wrote in the app.
+func (s *wsHandler) doFeedback(who viewer, m inbound) *AckError {
+	if !s.logs(who) {
+		return fail(CodeForbidden, "feedback is off")
+	}
+	switch {
+	case strings.TrimSpace(m.Text) == "" || m.NoteID == "":
+		return fail(CodeInvalidRequest, "feedback needs a text and an id")
+	case len(m.Text) > usage.MaxText || len(m.Context) > usage.MaxContext || len(m.NoteID)+len(m.At) > 100:
+		return fail(CodeTooLong, "the feedback is too long")
+	}
+	if err := s.usage.Feedback(who.peer.Node, usage.Note{ID: m.NoteID, At: m.At, Text: m.Text, Context: m.Context}); err != nil {
+		log.Printf("server: %v", err)
+		return fail(CodeNotSaved, "the feedback couldn't be saved")
 	}
 	return nil
 }
@@ -693,7 +746,7 @@ func (s *wsHandler) doPush(ctx context.Context, who viewer, m inbound) (*push.Se
 			set = *m.Settings
 		}
 		subscribe := s.push.Subscribe
-		if s.owner != 0 && who.peer.UserID == s.owner && len(who.peer.Tags) == 0 {
+		if s.isOwner(who) {
 			subscribe = s.push.SubscribeNodeOwner
 		}
 		settings, err = subscribe(login, node, *m.Subscription, set)

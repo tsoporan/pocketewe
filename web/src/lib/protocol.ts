@@ -146,6 +146,8 @@ export interface Snapshot {
   push: { vapid_public_key: string };
   /** The server's app bundle; absent in old servers and in tests. */
   build?: string;
+  /** The server keeps a log of this viewer's use of the app, and takes their feedback (--usage-log). */
+  usage?: true;
   agents: Agent[];
   workspaces: Workspace[];
   /** Unfinished items plus those finished in the last 24 h; absent or null in old servers and tests. */
@@ -192,7 +194,8 @@ export type AckErrorCode =
   | "unknown_kind"
   | "invalid_name"
   | "name_taken"
-  | "too_long";
+  | "too_long"
+  | "not_saved";
 
 export interface AckError {
   code: AckErrorCode;
@@ -287,6 +290,21 @@ export type Watch =
   | { type: "unwatch"; pane_id: string }
   | { type: "terminal"; pane_id: string; shown: boolean };
 
+/** One thing done in the app, for the usage log (lib/usage.ts). page and n number them, so a lost one shows. */
+export interface UsageEvent {
+  page: string;
+  n: number;
+  at: string; // RFC3339
+  type: string;
+  [field: string]: unknown;
+}
+
+/** No id and no ack, as for Watch. */
+export interface UsageReport {
+  type: "usage";
+  events: UsageEvent[];
+}
+
 /** Requests that act on an agent. */
 export type PaneRequest =
   | { id: string; type: "prompt"; pane_id: string; text: string }
@@ -323,11 +341,21 @@ export interface StartRequest {
   task: string;
 }
 
-export type ClientRequest = PaneRequest | PushRequest | QueueRequest | StartRequest;
+/** A note about the app from its owner, with what was on screen. note_id is the same when it's sent again. */
+export interface FeedbackRequest {
+  id: string;
+  type: "feedback";
+  note_id: string;
+  at: string; // RFC3339
+  text: string;
+  context: Record<string, unknown>;
+}
+
+export type ClientRequest = PaneRequest | PushRequest | QueueRequest | StartRequest | FeedbackRequest;
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
 /** A request before the socket gives it an id. */
 export type RequestBody = DistributiveOmit<ClientRequest, "id">;
 
-export type ClientMessage = Watch | ClientRequest;
+export type ClientMessage = Watch | UsageReport | ClientRequest;

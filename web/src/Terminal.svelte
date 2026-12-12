@@ -4,6 +4,7 @@
   // field to type into it. Lines aren't wrapped unless asked, so a TUI's
   // boxes and columns keep their shape; the screen pans sideways instead.
   import { screenText } from "./lib/terminal";
+  import { usage } from "./lib/usage";
   import QuickKeys from "./QuickKeys.svelte";
 
   let {
@@ -90,7 +91,7 @@
   }
 </script>
 
-<section class="term" aria-label="Terminal">
+<section class="term" aria-label="Terminal" {@attach usage.layer("terminal")}>
   <div class="bar">
     <span class="title">Terminal</span>
     <span class="tools">

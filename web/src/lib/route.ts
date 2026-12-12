@@ -15,6 +15,14 @@ export function parseRoute(hash: string): Route {
   return paneId ? { view: "agent", paneId } : { view: "list" };
 }
 
+/** The hash without the mark a notification's link has (tappedUrl in notify.ts), or null when it has none. */
+export function takeTapped(hash: string): string | null {
+  const params = new URLSearchParams(hash.replace(/^#/, ""));
+  if (params.get("from") !== "notification") return null;
+  const paneId = params.get("agent");
+  return paneId ? agentHash(paneId) : LIST_HASH;
+}
+
 export const LIST_HASH = "#agents";
 
 export function agentHash(paneId: string): string {

@@ -217,3 +217,12 @@ export function clickTarget(data: unknown, origin: string): string {
     return `${origin}/`;
   }
 }
+
+/** A notification's link, marked so the page can tell it was opened from one (takeTapped in route.ts). */
+export function tappedUrl(url: string): string {
+  const u = new URL(url);
+  const params = new URLSearchParams(u.hash.slice(1));
+  params.set("from", "notification");
+  u.hash = params.toString();
+  return u.href;
+}

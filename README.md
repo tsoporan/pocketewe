@@ -118,9 +118,17 @@ A notification is smaller, so it gets Allow once and Don't allow only when the w
 | `--codex-home DIR` | Where Codex keeps its threads (default `$CODEX_HOME`, then `~/.codex`). |
 | `--agy-home DIR` | Where Antigravity keeps its sessions (default `~/.gemini/antigravity-cli`). It needs herdr's integration for it: `herdr integration install antigravity-cli`. |
 | `--name-tabs` | Name herdr tabs after their agents' sessions, as above. |
+| `--usage-log` | Keep a private log of how you use the app, and show a Feedback button on every screen. See below. |
 | `--read-only` | Refuse every input; only read herdr. |
 
 Logs: `journalctl --user -u pocketewe`.
+
+### A log of your own use
+
+`--usage-log` is for improving the app from how you really use it. It is off unless you set it, records only the node's owner, and stays on the computer, in two files in `~/.local/state/pocketewe/` that only you can read:
+
+- **`feedback.jsonl`**: what you write with the Feedback button, which is on every screen. Each note carries what was on that screen, the question it was asking, and your last 30 actions. One written with no connection waits on the phone.
+- **`usage.jsonl`**: the screens you open, what you tap, how long you type, and **the messages and answers you send, as written**. What you type into the terminal isn't kept, only its length, since that can be a password. It moves to `usage.1.jsonl` at 20 MB, replacing the last one.
 
 ### Moving from herdr-pocket
 
@@ -148,7 +156,7 @@ Read this before you `--allow` anyone.
 - **Changes come only from the app's own origin**: over its WebSocket, or the two plain HTTP endpoints that answer from a notification and take an image. Every other endpoint is read-only.
 - **Images you send are kept for a week** in `~/.local/state/pocketewe/uploads/`, readable only by you. The app redraws each one before it leaves the phone, so a photo's location and camera details don't go with it. Only PNG and JPEG are taken, up to 10 MB. An agent outside auto mode may ask before reading one, because the folder is outside its project.
 - **Push payloads carry a little of what the agent said**: the command it wants to run, the question it asks, or the start of its final message, plus its name and session title. They are encrypted for your phone ([RFC 8291](https://www.rfc-editor.org/rfc/rfc8291)), so the push service sees only their size and timing.
-- **Every action is audited** to a private log in `~/.local/state/pocketewe/`: who, when, what and a hash of the text, never the text itself.
+- **Every action is audited** to a private log in `~/.local/state/pocketewe/`: who, when, what and a hash of the text, never the text itself. Only [`--usage-log`](#a-log-of-your-own-use), if you turn it on, keeps what you send.
 
 ## Develop
 

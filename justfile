@@ -85,7 +85,7 @@ dev:
     done
     # The demo script starts claude ready, codex at the trust dialog (asks
     # first) and gemini not installed (a timeout), all after 4 s.
-    bin/pocketewe --dev --dev-addr {{dev_addr}} --kinds claude,codex,gemini --dev-origin {{vite_origin}} --dev-origin {{vite_origin_ip}} --herdr-socket {{fake_socket}} --claude-config-dir {{claude_fresh}} --agy-home {{agy_fixtures}} --codex-home {{codex_fixtures}} --hostname studio --state-dir {{dev_state}} &
+    bin/pocketewe --dev --dev-addr {{dev_addr}} --kinds claude,codex,gemini --dev-origin {{vite_origin}} --dev-origin {{vite_origin_ip}} --herdr-socket {{fake_socket}} --claude-config-dir {{claude_fresh}} --agy-home {{agy_fixtures}} --codex-home {{codex_fixtures}} --hostname studio --state-dir {{dev_state}} --usage-log &
     cd web && bun run dev --host 127.0.0.1 --port {{vite_port}} --strictPort
 
 # The --dev server against the real herdr, read-only: it refuses all input

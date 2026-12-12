@@ -13,6 +13,7 @@ import {
   parsePayload,
   pushAction,
   sendingNotice,
+  tappedUrl,
 } from "./lib/notify";
 import type { AnswerOutcome } from "./lib/notify";
 
@@ -67,7 +68,7 @@ self.addEventListener("notificationclick", (event) => {
     );
     return;
   }
-  const url = clickTarget(event.notification.data, self.location.origin);
+  const url = tappedUrl(clickTarget(event.notification.data, self.location.origin));
   event.waitUntil(
     (async () => {
       const [win] = await self.clients.matchAll({ type: "window" });

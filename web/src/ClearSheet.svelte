@@ -1,5 +1,6 @@
 <script lang="ts">
   // "Start fresh with /clear" asks first: a bottom sheet in the answer sheet's idiom over the agent view.
+  import { usage } from "./lib/usage";
   import { clearBody } from "./lib/words";
 
   let { name, onconfirm, oncancel }: { name: string; onconfirm: () => void; oncancel: () => void } = $props();
@@ -12,7 +13,7 @@
 <svelte:window onkeydown={onKeydown} />
 
 <button type="button" class="backdrop" aria-label="Cancel" onclick={oncancel}></button>
-<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="clear-title">
+<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="clear-title" {@attach usage.layer("start fresh")}>
   <span class="handle" aria-hidden="true"></span>
   <div class="ask">
     <h2 id="clear-title">Start fresh?</h2>
