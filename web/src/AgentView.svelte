@@ -214,6 +214,12 @@
     uploads.clear();
   }
   $effect(() => unpickAll);
+  // Set once this view is closed. Its props then read the agent open now, so
+  // nothing after an await may send by paneId without checking this.
+  let closed = false;
+  $effect(() => () => {
+    closed = true;
+  });
   // The last message lined up from the field: its text, its item once the ack names
   // it, and whether the list has shown it yet (the ack can beat the list's patch).
   let followed = $state<{ text: string; id: string | null; seen: boolean } | null>(null);
@@ -288,6 +294,9 @@
       // The paths go in the prompt, so send waits for the uploads.
       waitingOnImages = true;
       await Promise.all(picked.map((p) => uploads.get(p.id)));
+      // Left while an image was uploading: nothing is sent, and the text stays
+      // in this agent's draft.
+      if (closed) return;
       waitingOnImages = false;
       if (picked.some((p) => p.error)) {
         composerError = "An image didn’t upload. Remove it, then send.";
@@ -319,12 +328,12 @@
   }
 
   // Sends text, or lines it up; restore puts a failed message back in the field.
-  async function deliver(text: string, lineUp: boolean, restore: boolean): Promise<boolean> {
+  async function deliver(text: string, lineUp: boolean, restore: boolean, pane = paneId): Promise<boolean> {
     composerError = null;
     if (!lineUp) messageOpen = false;
     const body: RequestBody = lineUp
-      ? { type: "queue.add", target: { pane_id: paneId }, text }
-      : { type: "prompt", pane_id: paneId, text };
+      ? { type: "queue.add", target: { pane_id: pane }, text }
+      : { type: "prompt", pane_id: pane, text };
     const turn = turns.then(() => request(body));
     turns = turn;
     const follow = lineUp ? { text, id: null, seen: false } : null;
@@ -366,6 +375,7 @@
   async function sendNow() {
     const it = followedItem;
     if (!it || it.state !== "waiting") return;
+    const pane = paneId; // it's off the list by the time it's sent, so it goes even if this view is closed
     composerError = null;
     const r = await request({ type: "queue.remove", item_id: it.id });
     if (!r.ok) {
@@ -373,7 +383,7 @@
       return;
     }
     followed = null;
-    await deliver(it.text, false, false);
+    await deliver(it.text, false, false, pane);
   }
 
   async function remove(item: QueueItem) {
@@ -425,19 +435,21 @@
     terminalOpen = true;
   }
 
-  async function terminalKey(key: string) {
-    const r = await request({ type: "keys", pane_id: paneId, keys: [key] });
+  async function terminalKey(key: string, pane = paneId) {
+    const r = await request({ type: "keys", pane_id: pane, keys: [key] });
     terminalError = r.ok ? null : errorText(r.error);
   }
 
-  // Typed text goes as text, then Enter, so a shell or a TUI field gets it whole.
+  // Typed text goes as text, then Enter, so a shell or a TUI field gets it
+  // whole. Both go to the same pane, even if another agent is opened between.
   async function terminalText(text: string): Promise<boolean> {
-    const r = await request({ type: "text", pane_id: paneId, text });
+    const pane = paneId;
+    const r = await request({ type: "text", pane_id: pane, text });
     if (!r.ok) {
       terminalError = errorText(r.error);
       return false;
     }
-    await terminalKey("enter");
+    await terminalKey("enter", pane);
     return terminalError === null;
   }
 </script>
