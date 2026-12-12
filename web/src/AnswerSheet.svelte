@@ -133,7 +133,7 @@
       {/if}
       <QuickKeys {onkey} />
       <button type="button" class="term-open" onclick={onterminal}>Open the terminal</button>
-      <span class="foot">Couldn't read the choices from the agent's screen. Keys go straight to the agent.</span>
+      <span class="foot">Couldn't read this for sure. Check the agent's screen above; keys go straight to the agent.</span>
     {:else}
       <div class="options">
         {#each question.options as o (o.key)}

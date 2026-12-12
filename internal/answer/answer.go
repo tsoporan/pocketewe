@@ -50,7 +50,7 @@ type Kind string
 const (
 	KindPermission Kind = "permission" // Claude Code's "Do you want to …?" or agy's "Run this command?" approval
 	KindAsk        Kind = "ask"        // AskUserQuestion, or any other numbered list
-	KindUnknown    Kind = "unknown"    // no answerable list found
+	KindUnknown    Kind = "unknown"    // no answerable list found, or a command that can't be shown
 )
 
 // Option is one answer button. Key is the digit to send.
@@ -87,8 +87,9 @@ type Question struct {
 	Command *string  `json:"command"`
 	LedHere *string  `json:"led_here"`
 	Options []Option `json:"options"`
-	// Screen is the dialog part of the screen (see DialogTail), only for
-	// KindUnknown: the app shows it above the keys.
+	// Screen is the dialog part of the screen (see DialogTail), or all of it
+	// when a command couldn't be read; only for KindUnknown: the app shows it
+	// above the keys.
 	Screen string `json:"screen,omitempty"`
 	// Steps are an AskUserQuestion's tabs (one for a single question),
 	// without the Submit tab. Review is set on the review step.
@@ -274,7 +275,7 @@ func Parse(text string) Screen {
 	}
 	if slices.Contains(above, permissionFor) && strings.HasPrefix(best[0].Label, "Yes") {
 		s.Kind = KindPermission
-		if s.Prompt == "Run this command?" {
+		if s.Prompt == agyRunPrompt {
 			if cmd, ok := agyCommand(lines[:bestFirst]); ok {
 				s.Tool, s.Command = toolCommand, cmd
 			}
@@ -284,6 +285,9 @@ func Parse(text string) Screen {
 	s.readAsk()
 	return s
 }
+
+// agyRunPrompt is the prompt of agy's command approval.
+const agyRunPrompt = "Run this command?"
 
 // maxCommandLines bounds the agy command read from the screen.
 const maxCommandLines = 12
@@ -312,7 +316,7 @@ func agyCommand(lines []string) (cmd string, ok bool) {
 				return "", false
 			}
 			marker = i
-		case t == "Run this command?":
+		case t == agyRunPrompt:
 			prompt = i
 		}
 	}
@@ -486,6 +490,16 @@ func Build(paneID string, seq uint64, screen string, p Pending) Question {
 	if cmd := cmp.Or(p.Command, s.Command); bash && cmd != "" {
 		q.Command = &cmd
 		q.ScreenOnly = s.Tool == toolCommand && p.Command == ""
+	}
+
+	if q.Command == nil && (bash || s.Prompt == agyRunPrompt) {
+		// No Allow button for a command the app can't show: the raw screen
+		// and the keys instead. It can read as a plain ask too, when the
+		// command prints a rule. The whole screen, not its DialogTail, which
+		// that rule could cut.
+		q.Kind, q.Title = KindUnknown, s.Prompt
+		q.Screen = strings.Join(trimScreen(screen), "\n")
+		return q
 	}
 
 	switch s.Kind {
@@ -663,13 +677,7 @@ const (
 // lines. Trailing spaces and blank lines at the end are dropped. A phone
 // can't show a whole wide screen, and the dialog is what needs answering.
 func DialogTail(screen string) string {
-	lines := strings.Split(screen, "\n")
-	for i := range lines {
-		lines[i] = strings.TrimRight(lines[i], " \t\r")
-	}
-	for len(lines) > 0 && lines[len(lines)-1] == "" {
-		lines = lines[:len(lines)-1]
-	}
+	lines := trimScreen(screen)
 	start := max(len(lines)-dialogMaxLines, 0)
 	below := 0
 	for i := len(lines) - 1; i >= 0 && i >= len(lines)-2*dialogMaxLines; i-- {
@@ -689,6 +697,22 @@ func DialogTail(screen string) string {
 		lines = lines[1:]
 	}
 	return strings.Join(lines, "\n")
+}
+
+// trimScreen is a screen's lines without trailing spaces or blank lines at
+// either end.
+func trimScreen(screen string) []string {
+	lines := strings.Split(screen, "\n")
+	for i := range lines {
+		lines[i] = strings.TrimRight(lines[i], " \t\r")
+	}
+	for len(lines) > 0 && lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
+	}
+	for len(lines) > 0 && lines[0] == "" {
+		lines = lines[1:]
+	}
+	return lines
 }
 
 // fullRule reports whether a line is a horizontal rule at least 20 columns

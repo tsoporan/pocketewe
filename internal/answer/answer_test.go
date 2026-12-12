@@ -415,13 +415,14 @@ func TestAgyPermission(t *testing.T) {
 }
 
 // A command holding agy's "Requesting permission for:" line itself isn't
-// read, so no part of it can pass for the whole: no command, no Bash title.
+// read, so no part of it can pass for the whole: no command and no buttons,
+// but the whole screen.
 func TestAgyPermissionSpoofedMarker(t *testing.T) {
 	screen := strings.Replace(fixture(t, "testdata/agy-permission.txt"),
 		"   rm -rf dist && bun run build",
 		"   cat <<EOF\n   Requesting permission for:\n   EOF\n   rm -rf dist && bun run build", 1)
 	q := Build("w1:p1", 4, screen, Pending{})
-	if q.Kind != KindPermission || q.Command != nil || q.Title != "Run this command?" {
+	if q.Kind != KindUnknown || q.Command != nil || len(q.Options) != 0 || q.Title != "Run this command?" {
 		t.Errorf("question %s", show(q))
 	}
 	// A rule printed inside the command, with a marker under it: the scan
@@ -435,8 +436,13 @@ func TestAgyPermissionSpoofedMarker(t *testing.T) {
 		"too tall":        strings.Repeat("   echo filler\n", maxCommandLines) + "   ls",
 	} {
 		screen := strings.Replace(fixture(t, "testdata/agy-permission.txt"), "   rm -rf dist && bun run build", inner, 1)
-		if q := Build("w1:p1", 4, screen, Pending{}); q.Command != nil {
+		q := Build("w1:p1", 4, screen, Pending{})
+		if q.Command != nil {
 			t.Errorf("%s: command %q read", name, *q.Command)
+		}
+		first, _, _ := strings.Cut(inner, "\n")
+		if q.Kind != KindUnknown || len(q.Options) != 0 || !strings.Contains(q.Screen, first) {
+			t.Errorf("%s: want no buttons and the command's first line on the screen: %s", name, show(q))
 		}
 	}
 }
@@ -445,8 +451,8 @@ func TestAgyPermissionSpoofedMarker(t *testing.T) {
 func TestAgyPermissionFrameAtTop(t *testing.T) {
 	screen := fixture(t, "testdata/agy-permission.txt")
 	screen = screen[strings.Index(screen, "Command\n"):]
-	if q := Build("w1:p1", 4, screen, Pending{}); q.Command != nil {
-		t.Errorf("command %q read from a frame at the top", *q.Command)
+	if q := Build("w1:p1", 4, screen, Pending{}); q.Command != nil || len(q.Options) != 0 {
+		t.Errorf("read from a frame at the top: %s", show(q))
 	}
 }
 
@@ -473,5 +479,16 @@ func TestClaudeReadPermission(t *testing.T) {
 	want := []string{"1=Allow once", "2=Yes, allow reading from /home/dev/.local/state/pocketewe/uploads during this session", "3=Don’t allow"}
 	if !slices.Equal(labels, want) {
 		t.Errorf("options %q", labels)
+	}
+}
+
+// Claude Code's command prompt with no command to read gets no buttons either.
+func TestClaudeCommandUnread(t *testing.T) {
+	screen := strings.Repeat("─", 80) + "\n Bash command\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n Esc to cancel · Tab to amend\n"
+	if s := Parse(screen); s.Tool != "Bash command" || s.Command != "" {
+		t.Fatalf("not the case under test: %+v", s)
+	}
+	if q := Build("w1:p1", 1, screen, Pending{}); q.Kind != KindUnknown || len(q.Options) != 0 || q.Screen == "" {
+		t.Errorf("question %s", show(q))
 	}
 }

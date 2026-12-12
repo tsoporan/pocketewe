@@ -62,7 +62,7 @@ Something off? `pocketewe status` shows the service, the sign-in and the address
 ## What it does
 
 - **One calm list.** Agents waiting on you come first, then finished, working and idle. Each row says what's happening in plain words: "Wants to run a command", "Asks: staging or dev first?", "Finished · PR #48 is ready".
-- **Answer permission prompts** from Claude Code and Antigravity. You see the exact command and where it runs, with one button per choice that says what it does.
+- **Answer permission prompts** from Claude Code and Antigravity. You see the exact command and where it runs, with one button per choice that says what it does. If the app can't read the whole command, you get the raw screen and keys instead of buttons.
 - **Answer their questions.** For Claude Code, one step per question, room for your own answer, and a review before anything is sent. Codex's and Antigravity's questions get a button per choice.
 - **Push notifications** when an agent gets blocked, with the app closed and the phone locked. Each one names the agent (`[cdx] Format order dates`) and shows the command or question, or, when it finished, the start of its last message. They hold off while you're at that agent on the desktop. A command permission can be answered right from the notification (Allow once or Don't allow, never Always allow); for Antigravity, only once its session confirms the command on screen.
 - **Read what it said.** The agent's whole last message, at reading size. When it ends by asking for something, with or without a question mark, the ask shows in full with Go ahead and a button per choice it offers; each fills in your reply, to send as is or add to.
