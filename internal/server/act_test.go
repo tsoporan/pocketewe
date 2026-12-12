@@ -564,8 +564,8 @@ func TestAnswerSeveralQuestions(t *testing.T) {
 	d = waitFor(t, c, "detail", func(d hub.Detail) bool { return d.Question != nil && d.Question.Review != nil })
 	q = d.Question
 	want := []answer.ReviewItem{
-		{Question: "Which database should I migrate to Postgres 18 first?", Answer: "staging"},
-		{Question: "When should the migration run?", Answer: "After the nightly backup"},
+		{Question: "Environment", Answer: "staging"},
+		{Question: "Window", Answer: "After the nightly backup"},
 	}
 	if !slices.Equal(q.Review, want) || q.Options[0].Label != "Send answers" {
 		t.Fatalf("review %+v", q)

@@ -1,0 +1,16 @@
+● Working on it.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Checks
+
+  Which checks should I run?
+  ❯ 1. [ ] Lint
+           Run the linter over the project's code
+    2. [ ] Types
+           Run the type checker
+    3. [ ] Tests
+           Run the test suite
+    4. [ ] Type something else
+       Submit
+
+  ↑/↓ to navigate · space to toggle · esc to cancel

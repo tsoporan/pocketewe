@@ -1,0 +1,12 @@
+● Working on it.
+
+──────────────────────────────────────────────────────────────────────
+  Ask  Fruit ✔   Drink ✔   Submit
+
+  Fruit:  Pear
+  Drink:  Tea
+
+  ❯ 1. Submit answers
+    2. Cancel
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel

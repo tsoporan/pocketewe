@@ -85,7 +85,10 @@ func TestNoAnswerKeys(t *testing.T) {
 	ask := &answer.Question{ID: "q-ask", Kind: answer.KindAsk, Title: "Which database first?", Options: []answer.Option{{Key: "1", Label: "staging"}, {Key: "2", Label: "dev"}}}
 	edit := bashQuestion()
 	edit.Command = nil
-	edit.Where = "src/app.ts"
+	edit.Title, edit.Where, edit.Context = "Allow this change?", "src/app.ts", " 2 -beta\n 2 +gamma"
+	long := bashQuestion()
+	command := "echo " + strings.Repeat("x", maxBody)
+	long.Command = &command
 	noDeny := bashQuestion()
 	noDeny.Options = noDeny.Options[:2]
 	plain := "Asks you a question · orchard. Tap to answer."
@@ -96,7 +99,8 @@ func TestNoAnswerKeys(t *testing.T) {
 		body     string
 	}{
 		{"an AskUserQuestion", func(context.Context, string) (*answer.Question, error) { return ask, nil }, ownerOnly, "Which database first?"},
-		{"an edit permission", func(context.Context, string) (*answer.Question, error) { return edit, nil }, ownerOnly, "Allow this command? src/app.ts"},
+		{"an edit permission", func(context.Context, string) (*answer.Question, error) { return edit, nil }, ownerOnly, "Allow this change? src/app.ts\n 2 -beta\n 2 +gamma"},
+		{"a command the notification would cut", func(context.Context, string) (*answer.Question, error) { return long, nil }, ownerOnly, clip("Wants to run: "+command, maxBody)},
 		{"no Don't allow", func(context.Context, string) (*answer.Question, error) { return noDeny, nil }, ownerOnly, "Wants to run: rm -rf dist && bun run build"},
 		{"no longer blocked", func(context.Context, string) (*answer.Question, error) { return nil, nil }, ownerOnly, plain},
 		{"a failing Question", func(context.Context, string) (*answer.Question, error) {

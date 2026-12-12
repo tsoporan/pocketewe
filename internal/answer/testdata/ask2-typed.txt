@@ -1,0 +1,17 @@
+● Working on it.
+
+──────────────────────────────────────────────────────────────────────
+  Ask  Fruit   Drink   Submit
+
+  │ Before I change the breakfast demo, which fruit should the menu
+  │ page, the order emails and the weekly report all start with from
+  │ now on?
+    1. Apple (Red)
+       Use Apple (Red) as the fruit across the menu page, order
+       emails and weekly report.
+    2. Banana (Yellow)
+       Use Banana (Yellow) as the fruit across the menu page, order
+       emails and weekly report.
+  ❯ 3. Pear
+
+  -- INSERT -- · enter to submit · ctrl+g to edit in Nvim

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/tsoporan/pocketewe/internal/answer"
 )
@@ -42,10 +43,11 @@ type answerKeys struct {
 
 // NotifyKeys returns the keys of a question's "Allow once" and "Don't allow"
 // options when it may be answered from a notification: a permission prompt
-// for a Bash command whose option 1 is "Allow once". Anything else, such as
-// AskUserQuestion or an edit, is answered in the app.
+// for a command whose option 1 is "Allow once", and which the notification
+// shows whole. Anything else, such as a question or an edit, is answered in
+// the app.
 func NotifyKeys(q *answer.Question) (allow, deny string, ok bool) {
-	if q == nil || q.Kind != answer.KindPermission || q.Command == nil || *q.Command == "" || q.ScreenOnly {
+	if q == nil || q.Kind != answer.KindPermission || q.Command == nil || *q.Command == "" || q.ScreenOnly || tooLong(q) {
 		return "", "", false
 	}
 	key := func(label string) string {
@@ -59,6 +61,11 @@ func NotifyKeys(q *answer.Question) (allow, deny string, ok bool) {
 		return "", "", false
 	}
 	return allow, deny, true
+}
+
+// tooLong reports whether a notification would cut the question's command.
+func tooLong(q *answer.Question) bool {
+	return utf8.RuneCountInString(questionBody(q)) > maxBody
 }
 
 func isDigit(k string) bool { return len(k) == 1 && k[0] >= '1' && k[0] <= '9' }
@@ -154,6 +161,8 @@ func noButtonsReason(q *answer.Question, canAct bool) string {
 		return "question kind " + string(q.Kind)
 	case q.Command == nil || *q.Command == "":
 		return "a permission without a command"
+	case tooLong(q):
+		return "the command is too long to show whole"
 	case q.ScreenOnly:
 		return "the session hasn't confirmed the command"
 	}
@@ -168,9 +177,15 @@ func questionBody(q *answer.Question) string {
 	case q == nil || q.Kind == answer.KindUnknown:
 		return ""
 	case q.Command != nil && *q.Command != "":
-		return "Wants to run: " + strings.Join(strings.Fields(*q.Command), " ")
-	case q.Kind == answer.KindPermission && q.Where != "":
-		return q.Title + " " + q.Where
+		return "Wants to run: " + strings.TrimSpace(*q.Command)
+	case q.Context != "":
+		// What it's about, whole or cut by the body's length: the diff, the
+		// path or the URL.
+		where := ""
+		if q.Title == "Allow this change?" {
+			where = " " + q.Where
+		}
+		return q.Title + where + "\n" + q.Context
 	default:
 		return q.Title
 	}

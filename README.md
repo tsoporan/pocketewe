@@ -62,7 +62,7 @@ Something off? `pocketewe status` shows the service, the sign-in and the address
 ## What it does
 
 - **One calm list.** Agents waiting on you come first, then finished, working and idle. Each row says what's happening in plain words: "Wants to run a command", "Asks: staging or dev first?", "Finished · PR #48 is ready".
-- **Answer permission prompts** from Claude Code and Antigravity. You see the exact command and where it runs, with one button per choice that says what it does. If the app can't read the whole command, you get the raw screen and keys instead of buttons.
+- **Approve with the facts in front of you.** For Claude Code, Codex and Antigravity you see the whole command, the diff, the file or the link, then one button per choice that says what it does.
 - **Answer their questions.** For Claude Code, one step per question, room for your own answer, and a review before anything is sent. Codex's and Antigravity's questions get a button per choice.
 - **Push notifications** when an agent gets blocked, with the app closed and the phone locked. Each one names the agent (`[cdx] Format order dates`) and shows the command or question, or, when it finished, the start of its last message. They hold off while you're at that agent on the desktop. A command permission can be answered right from the notification (Allow once or Don't allow, never Always allow); for Antigravity, only once its session confirms the command on screen.
 - **Read what it said.** The agent's whole last message, at reading size. When it ends by asking for something, with or without a question mark, the ask shows in full with Go ahead and a button per choice it offers; each fills in your reply, to send as is or add to.
@@ -71,6 +71,19 @@ Something off? `pocketewe status` shows the service, the sign-in and the address
 - **Start new agents** in any herdr workspace, with a task to begin on.
 - **The terminal is a tap away**, even in the middle of a question: as on the desktop, unwrapped (or wrapped, your choice), pinned to the bottom, with a key bar and a field to type into it.
 - **Tab names**, if you want them (`--name-tabs`): each herdr tab is named after its agent's session (Claude Code, Codex and Antigravity), with a tag for the agent in front (`[cc]`, `[cdx]`, `[agy]`, `[grk]`), while the tab still has a default name. Tabs you named yourself are left alone.
+
+### When you get a button
+
+The same rule holds for every agent: **an action needs its context**. The app offers a button only when it can show you both whole: the choice, and what it acts on.
+
+| The agent wants | You see | You can tap |
+| --- | --- | --- |
+| To run a command | The whole command, and where it runs | Allow once, its other choices, Don't allow |
+| To change a file, read outside the project, or open a web page | The diff, the path or the URL | The same |
+| An answer | The whole question | A button per choice, or your own answer |
+| Anything the app can't read whole | The agent's screen | Keys and the terminal |
+
+A notification is smaller, so it gets Allow once and Don't allow only when the whole command fits in it. A prompt from an agent or a version the app hasn't met starts in the last row, not with a guess.
 
 ## How it works
 

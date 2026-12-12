@@ -1,0 +1,13 @@
+● Working on it.
+
+──────────────────────────────────────────────────────────────────────
+  Ask  Fruit ✔   Drink   Submit
+
+  Which drink?
+  ❯ 1. Tea
+       Tea as the drink option.
+    2. Coffee
+       Coffee as the drink option.
+    3. Type something else
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel

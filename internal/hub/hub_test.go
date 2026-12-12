@@ -120,7 +120,7 @@ func TestLine(t *testing.T) {
 		a    herdr.Agent
 		want string
 	}{
-		{herdr.Agent{AgentStatus: herdr.StatusBlocked}, "Wants to run a command"},
+		{herdr.Agent{AgentStatus: herdr.StatusBlocked}, "Waiting for you"},
 		{herdr.Agent{AgentStatus: herdr.StatusDone}, "Finished"},
 		{herdr.Agent{AgentStatus: herdr.StatusWorking, TerminalTitleStripped: "Running tests"}, "Running tests"},
 		{herdr.Agent{AgentStatus: herdr.StatusWorking}, "Working"},
@@ -130,6 +130,17 @@ func TestLine(t *testing.T) {
 	for _, c := range cases {
 		if got := hub.Line(c.a, nil, time.Now()); got != c.want {
 			t.Errorf("Line(%s) = %q, want %q", c.a.AgentStatus, got, c.want)
+		}
+	}
+	for want, p := range map[string]transcript.Pending{
+		"Wants to run a command":   {Tool: "Bash", Command: "ls"},
+		"Wants to change notes.md": {Tool: "Edit", Path: "/home/dev/notes.md"},
+		"Wants to read notes.md":   {Tool: "Read", Path: "/home/dev/notes.md"},
+		"Wants to use the web":     {Tool: "WebFetch"},
+		"Waiting for you":          {Tool: "mcp__demo__send"},
+	} {
+		if got := hub.Line(herdr.Agent{AgentStatus: herdr.StatusBlocked}, &transcript.Snapshot{Pending: &p}, time.Now()); got != want {
+			t.Errorf("Line(blocked, %s) = %q, want %q", p.Tool, got, want)
 		}
 	}
 }

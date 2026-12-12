@@ -14,8 +14,9 @@ import (
 // Line is the plain-language row line. snap is the agent's transcript, or
 // nil when it has none; now dates a working agent's current step.
 //
-//   - blocked: "Wants to run a command", "Asks: <question>" or "Wants to
-//     change <file>", from the pending call;
+//   - blocked: "Wants to run a command", "Asks: <question>", "Wants to
+//     change <file>" or "Wants to use <tool>", from the pending call, else
+//     "Waiting for you";
 //   - done: "Finished · <the Now line, shortened>";
 //   - working: "<the now step> · <how long it has run>", else the terminal
 //     title.
@@ -33,6 +34,14 @@ func Line(a herdr.Agent, snap *transcript.Snapshot, now time.Time) string {
 					if p.Path != "" {
 						return "Wants to change " + path.Base(p.Path)
 					}
+				case "Bash":
+					return "Wants to run a command"
+				case "Read":
+					if p.Path != "" {
+						return "Wants to read " + path.Base(p.Path)
+					}
+				case "WebFetch", "WebSearch":
+					return "Wants to use the web"
 				}
 			}
 		case herdr.StatusDone:
@@ -47,7 +56,7 @@ func Line(a herdr.Agent, snap *transcript.Snapshot, now time.Time) string {
 	}
 	switch a.AgentStatus {
 	case herdr.StatusBlocked:
-		return "Wants to run a command"
+		return "Waiting for you"
 	case herdr.StatusDone:
 		return "Finished"
 	case herdr.StatusWorking:

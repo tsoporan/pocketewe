@@ -8,11 +8,11 @@ import (
 )
 
 // askFlow walks a pane through Claude Code's AskUserQuestion dialog with
-// several single-choice questions, as read in an isolated herdr session on
-// 2026-11-22 and 2026-11-23:
+// several single-choice questions, as read in an isolated session of Claude
+// Code 2.1.346 on 2026-12-12:
 //
 //   - a digit answers the current tab and moves to the next;
-//   - the "Type something." row's digit focuses its box (herdr then reports
+//   - the "Type something else" row's digit focuses its box (herdr then reports
 //     the agent done or idle; this fake says idle), typed text replaces the
 //     label, and Enter answers the tab with it;
 //   - after the last tab, the review: 1 sends the answers (the agent works),
@@ -61,49 +61,49 @@ const askRule = "─────────────────────
 func (f *askFlow) render() string {
 	var b strings.Builder
 	b.WriteString(f.lead + "\n\n" + askRule + "\n")
-	tabs := []string{}
-	for i, q := range f.questions {
-		box := "☐"
-		if i < len(f.answers) && f.answers[i] != "" {
-			box = "☒"
-		}
-		tabs = append(tabs, box+" "+q.header)
-	}
+	const footer = "\n  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel\n"
 	if len(f.questions) == 1 {
-		b.WriteString(" " + tabs[0] + "\n\n")
+		b.WriteString("  Ask · " + f.questions[0].header + "\n\n")
 	} else {
-		b.WriteString("←  " + strings.Join(tabs, "  ") + "  ✔ Submit  →\n\n")
+		b.WriteString("  Ask")
+		for i, q := range f.questions {
+			b.WriteString("  " + q.header)
+			if i < len(f.answers) && f.answers[i] != "" {
+				b.WriteString(" ✔")
+			}
+			b.WriteString(" ")
+		}
+		b.WriteString("  Submit\n\n")
 	}
 	if f.tab == len(f.questions) {
-		b.WriteString("Review your answers\n\n")
 		for i, q := range f.questions {
-			fmt.Fprintf(&b, " ● %s\n   → %s\n", q.text, f.answers[i])
+			fmt.Fprintf(&b, "  %s:  %s\n", q.header, f.answers[i])
 		}
-		b.WriteString("\n❯ 1. Submit answers\n  2. Cancel\n")
+		b.WriteString("\n  ❯ 1. Submit answers\n    2. Cancel\n" + footer)
 		return b.String()
 	}
 	q := f.questions[f.tab]
-	b.WriteString(q.text + "\n\n")
+	b.WriteString("  " + q.text + "\n\n")
 	for i, o := range q.options {
-		cursor := "  "
+		cursor := "    "
 		if i == 0 && !f.own {
-			cursor = "❯ "
+			cursor = "  ❯ "
 		}
-		fmt.Fprintf(&b, "%s%d. %s\n     %s\n", cursor, i+1, o[0], o[1])
+		fmt.Fprintf(&b, "%s%d. %s\n       %s\n", cursor, i+1, o[0], o[1])
 	}
-	own, cursor := "Type something.", "  "
+	own, cursor := "Type something else", "    "
 	if f.own {
-		cursor = "❯ "
+		cursor = "  ❯ "
 		if f.typed != "" {
 			own = f.typed
 		}
 	}
 	n := len(q.options)
-	fmt.Fprintf(&b, "%s%d. %s\n%s\n  %d. Chat about this\n\n", cursor, n+1, own, askRule, n+2)
+	fmt.Fprintf(&b, "%s%d. %s\n", cursor, n+1, own)
 	if f.own {
-		b.WriteString("-- INSERT -- · Enter to select · Tab/Arrow keys to navigate · ctrl+g to edit in Nvim\n")
+		b.WriteString("\n  -- INSERT -- · enter to submit · ctrl+g to edit in Nvim\n")
 	} else {
-		b.WriteString("Enter to select · Tab/Arrow keys to navigate · Esc to cancel\n")
+		b.WriteString(footer)
 	}
 	return b.String()
 }

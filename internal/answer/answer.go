@@ -87,9 +87,12 @@ type Question struct {
 	Command *string  `json:"command"`
 	LedHere *string  `json:"led_here"`
 	Options []Option `json:"options"`
+	// Context is what a permission for anything but a command is about: the
+	// diff, the path or the URL, as the agent shows it.
+	Context string `json:"context,omitempty"`
 	// Screen is the dialog part of the screen (see DialogTail), or all of it
-	// when a command couldn't be read; only for KindUnknown: the app shows it
-	// above the keys.
+	// when an approval's context couldn't be read; only for KindUnknown: the
+	// app shows it above the keys.
 	Screen string `json:"screen,omitempty"`
 	// Steps are an AskUserQuestion's tabs (one for a single question),
 	// without the Submit tab. Review is set on the review step.
@@ -133,6 +136,10 @@ type Screen struct {
 	Tool    string // the permission box header: "Bash command", "Edit file", …; toolCommand for agy
 	Command string // for a Bash permission, the command shown in the box
 	Target  string // for an edit permission, the file named in the prompt
+	Context string // for any other permission, what it is about
+	// Unread is set for an approval whose command or context isn't whole on
+	// the screen. Build then offers no buttons.
+	Unread bool
 	// Dialog is the dialog's non-blank lines above the options, top first:
 	// the header, the command or diff and the prompt.
 	Dialog  []string
@@ -155,10 +162,17 @@ var (
 	// tabRow is an AskUserQuestion's tab row; tabItem is one tab in it.
 	tabRow  = regexp.MustCompile(`^(?:←\s+)?[☐☒]\s+\S`)
 	tabItem = regexp.MustCompile(`([☐☒✔])\s+(.+?)(?:\s{2,}|\s*→|$)`)
+	tabGap  = regexp.MustCompile(`\s{2,}`)
+	// reviewRow is an answer on 2.1.346's review step.
+	reviewRow = regexp.MustCompile(`^(.+?):\s{2,}(\S.*)$`)
 )
 
-// ownRow is the label of AskUserQuestion's own-answer row in single choice.
-const ownRow = "Type something."
+// ownRows are the labels of AskUserQuestion's own-answer row in single
+// choice: until Claude Code 2.1.33x, and in 2.1.346.
+var ownRows = []string{"Type something.", "Type something else"}
+
+// submitRow is the first option of its review step.
+const submitRow = "Submit answers"
 
 const (
 	// permissionFor is the line above the command in agy's approval.
@@ -261,30 +275,50 @@ func Parse(text string) Screen {
 		}
 	}
 	for _, l := range lines[bestFirst:] {
-		if strings.Contains(l, "to add notes") {
+		if strings.Contains(strings.ToLower(l), "to add notes") {
 			// Options with previews: a digit there did not answer.
 			return Screen{Kind: KindUnknown}
 		}
 	}
+	if s.readCodexApproval(raw[:bestFirst]) {
+		return s
+	}
 	if strings.HasPrefix(s.Prompt, "Do you want to") && strings.HasPrefix(best[0].Label, "Yes") {
 		s.Kind = KindPermission
-		s.readBox(raw[:bestFirst], above)
+		s.readBox(raw[:bestFirst])
 		if m := editTarget.FindStringSubmatch(s.Prompt); m != nil {
 			s.Target = m[1]
 		}
 		return s
 	}
-	if slices.Contains(above, permissionFor) && strings.HasPrefix(best[0].Label, "Yes") {
-		s.Kind = KindPermission
-		if s.Prompt == agyRunPrompt {
-			if cmd, ok := agyCommand(lines[:bestFirst]); ok {
-				s.Tool, s.Command = toolCommand, cmd
-			}
+	if s.Prompt == agyRunPrompt || slices.Contains(above, permissionFor) && strings.HasPrefix(best[0].Label, "Yes") {
+		s.Kind, s.Unread = KindPermission, true
+		if cmd, ok := agyCommand(lines[:bestFirst]); ok {
+			s.Tool, s.Command, s.Unread = toolCommand, cmd, false
 		}
 		return s
 	}
-	s.readAsk()
+	switch {
+	case s.readAsk():
+	case codexDialog(text):
+		s.Prompt = paragraphAbove(lines, bestFirst)
+	default:
+		s.Unread = approves.MatchString(best[0].Label)
+	}
 	return s
+}
+
+// paragraphAbove joins the lines right above line i, up to a blank one.
+func paragraphAbove(lines []string, i int) string {
+	end := i
+	for end > 0 && strings.TrimSpace(lines[end-1]) == "" {
+		end--
+	}
+	start := end
+	for start > 0 && strings.TrimSpace(lines[start-1]) != "" {
+		start--
+	}
+	return strings.Join(strings.Fields(strings.Join(lines[start:end], " ")), " ")
 }
 
 // agyRunPrompt is the prompt of agy's command approval.
@@ -345,42 +379,83 @@ func agyCommand(lines []string) (cmd string, ok bool) {
 	return strings.Join(out, "\n"), true
 }
 
-// readAsk reads an AskUserQuestion's tab row, review step and own-answer
-// row. A plain numbered list has none of them.
-func (s *Screen) readAsk() {
-	for i, l := range s.Dialog {
-		if !tabRow.MatchString(l) {
-			continue
-		}
-		for _, m := range tabItem.FindAllStringSubmatch(l, -1) {
-			if m[1] == "✔" && m[2] == "Submit" {
-				continue
-			}
-			s.Steps = append(s.Steps, Step{Header: m[2], Done: m[1] == "☒"})
-		}
-		if i+1 < len(s.Dialog) && s.Dialog[i+1] == "Review your answers" {
-			s.readReview(s.Dialog[i+2:])
-		}
-		break
-	}
-	if s.Review != nil {
-		return
-	}
+// readAsk reads a question asked with a tool, and reports whether it knows
+// the layout: Claude Code's AskUserQuestion by its tab row, agy's by its
+// "Question 1/2: ". Its prompt is then the whole question, however the
+// screen wraps it. A plain numbered list has neither.
+func (s *Screen) readAsk() bool {
 	for _, o := range s.Options {
-		if o.Label == ownRow {
+		if slices.Contains(ownRows, o.Label) {
 			s.Own = o.Key
 		}
 	}
+	for i, l := range s.Dialog {
+		rest := s.Dialog[i+1:]
+		if agyCounter.MatchString(l) {
+			s.Prompt = strings.Join(s.Dialog[i:], " ")
+			return true
+		}
+		steps, ok := readTabs(l)
+		if !ok {
+			continue
+		}
+		s.Steps = steps
+		switch {
+		case s.Options[0].Label == submitRow:
+			s.readReview(rest)
+			s.Own = ""
+		case len(rest) > 0:
+			s.Prompt = strings.Join(rest, " ")
+		}
+		return true
+	}
+	return false
 }
 
-// readReview reads the review's "● question" and "→ answer" lines.
+// readTabs reads an AskUserQuestion's tab row: "←  ☒ Fruit  ☐ Drink  ✔ Submit  →"
+// up to Claude Code 2.1.33x, "Ask  Fruit ✔   Drink   Submit" in 2.1.346,
+// and for a single question "☐ Fruit" or "Ask · Fruit".
+func readTabs(l string) (steps []Step, ok bool) {
+	if tabRow.MatchString(l) {
+		for _, m := range tabItem.FindAllStringSubmatch(l, -1) {
+			if m[1] != "✔" || m[2] != "Submit" {
+				steps = append(steps, Step{Header: m[2], Done: m[1] == "☒"})
+			}
+		}
+		return steps, true
+	}
+	if h, one := strings.CutPrefix(l, "Ask · "); one {
+		return []Step{{Header: strings.TrimSpace(h)}}, true
+	}
+	row, many := strings.CutPrefix(l, "Ask  ")
+	if !many {
+		return nil, false
+	}
+	tabs := tabGap.Split(strings.TrimSpace(row), -1)
+	if len(tabs) < 2 || tabs[len(tabs)-1] != "Submit" {
+		return nil, false
+	}
+	for _, t := range tabs[:len(tabs)-1] {
+		h, done := strings.CutSuffix(t, " ✔")
+		steps = append(steps, Step{Header: h, Done: done})
+	}
+	return steps, true
+}
+
+// readReview reads the review's answers: "● question" over "→ answer", or
+// "Fruit:  Pear" in 2.1.346. A line that is neither goes on with the last.
 func (s *Screen) readReview(lines []string) {
 	s.Review = []ReviewItem{}
 	for _, l := range lines {
+		last := len(s.Review) - 1
 		if q, ok := strings.CutPrefix(l, "● "); ok {
 			s.Review = append(s.Review, ReviewItem{Question: q})
-		} else if a, ok := strings.CutPrefix(l, "→ "); ok && len(s.Review) > 0 {
-			s.Review[len(s.Review)-1].Answer = a
+		} else if a, ok := strings.CutPrefix(l, "→ "); ok && last >= 0 {
+			s.Review[last].Answer = a
+		} else if m := reviewRow.FindStringSubmatch(l); m != nil {
+			s.Review = append(s.Review, ReviewItem{Question: m[1], Answer: m[2]})
+		} else if last >= 0 && s.Review[last].Answer != "" {
+			s.Review[last].Answer += " " + l
 		}
 	}
 }
@@ -425,29 +500,24 @@ func nonBlankAbove(lines []string, i int) []string {
 // bashTool heads Claude Code's command approval.
 const bashTool = "Bash command"
 
-// readBox finds what a Claude Code permission is for: a command, and which,
-// or a file. raw is the screen above the options; above is nonBlankAbove's.
-func (s *Screen) readBox(raw, above []string) {
+// readBox finds what a Claude Code permission is for: a command, or
+// anything else with its context. raw is the screen above the options.
+func (s *Screen) readBox(raw []string) {
 	if cmd, ok := bashCommand(raw); ok {
 		s.Tool, s.Command = bashTool, cmd
 		return
 	}
 	// Still a command's approval when its header is on the screen, or when
 	// a command's lines end right above the prompt with the header scrolled
-	// off. Build then offers no buttons.
+	// off.
 	if slices.ContainsFunc(raw, func(l string) bool { return isBashHeader(clean(l)) }) ||
 		s.Prompt == "Do you want to proceed?" && hasCommand(raw) {
-		s.Tool = bashTool
+		s.Tool, s.Unread = bashTool, true
 		return
 	}
-	for _, l := range slices.Backward(above) {
-		tool, _, _ := strings.Cut(l, " · ")
-		switch tool {
-		case "Edit file", "Write file", "Create file":
-			s.Tool = tool
-			return
-		}
-	}
+	var ok bool
+	s.Tool, s.Context, ok = claudePrompt(raw)
+	s.Unread = !ok
 }
 
 // isBashHeader reports whether a line reads "Bash command", alone or before
@@ -574,11 +644,9 @@ func Build(paneID string, seq uint64, screen string, p Pending) Question {
 		q.ScreenOnly = s.Tool == toolCommand && p.Command == ""
 	}
 
-	if q.Command == nil && (bash || s.Prompt == agyRunPrompt) {
-		// No Allow button for a command the app can't show: the raw screen
-		// and the keys instead. It can read as a plain ask too, when the
-		// command prints a rule. The whole screen, not its DialogTail, which
-		// that rule could cut.
+	if s.Unread {
+		// No button for what the app can't show (see context.go). The whole
+		// screen, not its DialogTail, which a rule in a command could cut.
 		q.Kind, q.Title = KindUnknown, s.Prompt
 		q.Screen = strings.Join(trimScreen(screen), "\n")
 		return q
@@ -593,11 +661,17 @@ func Build(paneID string, seq uint64, screen string, p Pending) Question {
 		switch {
 		case bash:
 			q.Title = "Allow this command?"
-		case s.Target != "":
-			q.Title = "Allow this change?"
-			q.Where = s.Target
+		case s.Target != "" || s.Tool == "Edit":
+			q.Title, q.Context = "Allow this change?", s.Context
+			if diff, ok := strings.CutPrefix(s.Context, s.Target+"\n"); ok && s.Target != "" {
+				q.Context = strings.TrimLeft(diff, "\n") // Where names the file
+			}
+			q.Where = cmp.Or(s.Target, q.Where)
 		default:
-			q.Title = s.Prompt
+			q.Title, q.Context = s.Prompt, s.Context
+			if s.Prompt == "Do you want to proceed?" {
+				q.Title = s.Tool + "?"
+			}
 		}
 	default:
 		q.Title = agyCounter.ReplaceAllString(s.Prompt, "")
@@ -614,7 +688,7 @@ func Build(paneID string, seq uint64, screen string, p Pending) Question {
 			if len(o.Detail) > 0 {
 				opt.Label = strings.Join(append([]string{o.Label}, o.Detail...), " ")
 			}
-			plainPermission(&opt, bash, s.Target != "")
+			plainPermission(&opt, bash, s.Target != "" || s.Tool == "Edit")
 		case s.Review != nil:
 			plainReview(&opt)
 		case o.Key == s.Own:
@@ -631,7 +705,7 @@ func Build(paneID string, seq uint64, screen string, p Pending) Question {
 // 2 drops the whole ask ("Declined to answer") and the agent waits.
 func plainReview(o *Option) {
 	switch o.Label {
-	case "Submit answers":
+	case submitRow:
 		o.Label, o.Sub, o.Primary = "Send answers", "The agent gets them all at once", true
 	case "Cancel":
 		o.Label, o.Sub = "Cancel the question", "Drops every answer; the agent then waits for a message"
@@ -642,7 +716,7 @@ func plainReview(o *Option) {
 func plainPermission(o *Option, bash, edit bool) {
 	label := o.Label
 	switch {
-	case label == "Yes" || label == "Yes, run command":
+	case label == "Yes" || label == "Yes, run command" || label == "Yes, proceed":
 		o.Label = "Allow once"
 		switch {
 		case bash:
@@ -652,6 +726,15 @@ func plainPermission(o *Option, bash, edit bool) {
 		default:
 			o.Sub = "Allows it this time"
 		}
+	case strings.HasPrefix(label, "Yes, and don't ask again for commands that start with "), label == "Yes, and don't ask again for these files":
+		o.Label = "Always allow"
+		o.Sub = "Won’t ask again for " + strings.TrimPrefix(label, "Yes, and don't ask again for ")
+	case strings.HasPrefix(label, "Yes, and switch to accept edits"):
+		o.Label = "Allow all edits"
+		o.Sub = "Won’t ask again for edits or common file commands this session"
+	case strings.HasPrefix(label, "Yes, and switch to auto mode"):
+		o.Label = "Allow, and switch to auto mode"
+		o.Sub = "Auto mode decides the next ones for you"
 	case strings.HasPrefix(label, "Yes, and don't ask again"), strings.HasPrefix(label, "Yes, and don’t ask again"):
 		o.Label = "Always allow"
 		if m := alwaysFor.FindStringSubmatch(label); m != nil {
@@ -691,7 +774,7 @@ func plainPermission(o *Option, bash, edit bool) {
 // double tap can't answer it. The ❯ position and the transcript are left
 // out, so re-reading an unchanged prompt gives the same id.
 func ID(paneID string, seq uint64, s Screen) string {
-	parts := []any{paneID, seq, s.Kind, s.Tool, s.Prompt, s.Target, s.Command, s.Dialog}
+	parts := []any{paneID, seq, s.Kind, s.Tool, s.Prompt, s.Target, s.Command, s.Context, s.Dialog}
 	for _, o := range s.Options {
 		parts = append(parts, o.Key, o.Label, o.Detail)
 	}
@@ -700,21 +783,23 @@ func ID(paneID string, seq uint64, s Screen) string {
 	return hex.EncodeToString(sum[:12])
 }
 
-// dialogFooters are the key hints Claude Code draws under a dialog that
-// takes keys (a permission, a question, its own-answer box, the folder trust
-// check), and never under its plain prompt box. Seen on 2026-11-22: "Enter
-// to select · Tab/Arrow keys to navigate · Esc to cancel", "-- INSERT -- ·
-// Enter to select · …" (the own-answer box focused, which herdr reports as
-// idle), "Enter to confirm · Esc to cancel", "Esc to cancel · …".
+// dialogFooters are the key hints an agent draws under a dialog that takes
+// keys, lower-cased, and never under its plain prompt box.
 //
-// The review step after the last of several questions has no footer: it
-// ends with "❯ 1. Submit answers" and "2. Cancel", under "Review your
-// answers", so those count too.
-//
-// agy draws "↑/↓ Navigate · …" under its menus (an approval, the folder
-// trust check, its settings), and "esc to cancel" also while it works, so
-// only the first counts.
-var dialogFooters = []string{"Esc to cancel", "Enter to select", "Enter to confirm", "Submit answers", "Review your answers", "↑/↓ Navigate"}
+//   - Claude Code: "Enter to select · Tab/Arrow keys to navigate · Esc to
+//     cancel", "Enter to confirm · …", "Esc to cancel · Tab to amend" until
+//     2.1.33x; in 2.1.346 "↑/↓ to navigate · enter to select · …", "tab to
+//     amend · …" and, with the own-answer box focused (which herdr reports as
+//     idle), "-- INSERT -- · enter to submit · …". An older review step has
+//     no footer: "Submit answers" and "Review your answers" are its own rows.
+//   - agy: "↑/↓ Navigate · …" under its menus. "esc to cancel" alone doesn't
+//     count: it draws that while it works, too.
+//   - Codex: "Press enter to confirm or esc to cancel" under an approval,
+//     "enter submit · …" under a question.
+var dialogFooters = []string{
+	"enter to select", "enter to confirm", "enter to submit", "enter submit ", "tab to amend",
+	"submit answers", "review your answers", "↑/↓ navigate", "↑/↓ to navigate",
+}
 
 // OwnBox reports whether the screen shows the own-answer row of option key
 // focused for typing (a footer reading "-- INSERT --"), and what it holds:
@@ -735,7 +820,7 @@ func OwnBox(screen, key string) (text string, ok bool) {
 			continue
 		}
 		if label, ok := strings.CutPrefix(strings.TrimSpace(rest), key+". "); ok {
-			if label = strings.TrimSpace(label); label == ownRow {
+			if label = strings.TrimSpace(label); slices.Contains(ownRows, label) {
 				label = ""
 			}
 			return label, true
@@ -828,6 +913,10 @@ func DialogOpen(screen string) bool {
 			continue
 		}
 		seen++
+		if strings.Contains(l, "Esc to cancel") {
+			return true // Claude Code's older footers; agy's has a small "esc"
+		}
+		l = strings.ToLower(l)
 		for _, f := range dialogFooters {
 			if strings.Contains(l, f) {
 				return true

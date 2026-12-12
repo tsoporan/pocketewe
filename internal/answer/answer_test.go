@@ -110,6 +110,7 @@ func TestBuildFixtures(t *testing.T) {
 			name:   "edit permission",
 			screen: "blocked.txt",
 			want: Question{Kind: KindPermission, Title: "Allow this change?", Where: "CHANGELOG.md",
+				Context: "12 - - Fixed things\n12 + - Fixed a crash when the cache was empty",
 				Options: []Option{
 					{Key: "1", Label: "Allow once", Sub: "Makes this change now", Primary: true},
 					{Key: "2", Label: "Allow all edits", Sub: "Won’t ask again for edits this session"},
@@ -178,17 +179,17 @@ func TestOddScreens(t *testing.T) {
 			KindUnknown, "Do you want to proceed?", nil,
 		},
 		{
-			"unknown permission tool keeps its prompt",
+			"a permission in a layout nobody has read",
 			"│ Fetch │\n│   https://example.com/docs │\n│ Do you want to allow Claude to fetch this content? │\n" +
 				"│ ❯ 1. Yes │\n│   2. Yes, and don't ask again for example.com │\n│   3. No, and tell Claude what to do differently (esc) │\n",
-			KindPermission, "Do you want to allow Claude to fetch this content?",
-			[]string{"Allow once", "Always allow", "Don’t allow"},
+			KindUnknown, "Do you want to allow Claude to fetch this content?", nil,
 		},
 		{
-			"wrapped hint on option 3",
+			"an OK with nothing to say what for",
 			"Do you want to proceed?\n❯ 1. Yes\n  2. No, and tell Claude what to do\n  differently (esc)\n",
-			KindPermission, "Do you want to proceed?", []string{"Allow once", "Don’t allow"},
+			KindUnknown, "Do you want to proceed?", nil,
 		},
+		{"another agent's approval", "Apply this plan?\n\n  1. Approve\n  2. Reject\n", KindUnknown, "Apply this plan?", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			q := Build("w2:p1", 1, tc.screen, Pending{})
@@ -207,23 +208,28 @@ func TestOddScreens(t *testing.T) {
 }
 
 func TestPermissionDetails(t *testing.T) {
-	q := Build("w1:p1", 1, "Do you want to proceed?\n❯ 1. Yes\n  2. No\n", Pending{})
-	if q.Command != nil || q.Options[0].Sub != "Allows it this time" || q.Options[1] != dontAllow2 {
-		t.Errorf("headerless permission: %s", show(q))
-	}
-	q = Build("w1:p1", 1, "Do you want to proceed?\n❯ 1. Yes\n  2. No\n", Pending{Command: "ls"})
-	if q.Command == nil || *q.Command != "ls" || q.Title != "Allow this command?" {
-		t.Errorf("transcript command makes it a command prompt: %s", show(q))
+	// The session's exact command wins over the screen's, which wraps it.
+	q := Build("w1:p1", 1, fixture(t, "w1-p1.blocked.txt"), Pending{Command: "rm -rf dist &&  bun run build"})
+	if q.Command == nil || *q.Command != "rm -rf dist &&  bun run build" || q.Title != "Allow this command?" {
+		t.Errorf("session command: %s", show(q))
 	}
 	for name, cmd := range map[string]string{"w1-p1.blocked.txt": "rm -rf dist && bun run build", "testdata/legacy-box.txt": ""} {
 		s := Parse(fixture(t, name))
-		if s.Tool != "Bash command" || s.Command != cmd || s.Prompt != "Do you want to proceed?" {
+		if s.Tool != "Bash command" || s.Command != cmd || s.Unread != (cmd == "") || s.Prompt != "Do you want to proceed?" {
 			t.Errorf("Parse(%s): %+v", name, s)
 		}
 	}
-	q = Build("w1:p1", 1, "Do you want to proceed?\n❯ 1. Yes\n  2. Yes, and don't ask again for: git push:*\n  3. No\n", Pending{})
-	if q.Options[1].Sub != "Won’t ask again for git push in this project" {
-		t.Errorf("rule pattern with :*: %s", show(q))
+	for label, want := range map[string]Option{
+		"Yes, and don't ask again for: git push:*": {Label: "Always allow", Sub: "Won’t ask again for git push in this project"},
+		"Yes, proceed": {Label: "Allow once", Sub: "Allows it this time"},
+		"Yes, and don't ask again for commands that start with `make`": {Label: "Always allow", Sub: "Won’t ask again for commands that start with `make`"},
+		"Yes, and don't ask again for these files":                     {Label: "Always allow", Sub: "Won’t ask again for these files"},
+		"No, and tell Codex what to do differently":                    {Label: "Don’t allow", Sub: "Then tell it what to do instead", NeedsNote: true},
+	} {
+		got := Option{Label: label}
+		if plainPermission(&got, false, false); got != want {
+			t.Errorf("%q: %+v", label, got)
+		}
 	}
 }
 
@@ -470,7 +476,7 @@ func TestClaudeReadPermission(t *testing.T) {
 	for _, o := range q.Options {
 		labels = append(labels, o.Key+"="+o.Label)
 	}
-	want := []string{"1=Allow once", "2=Yes, allow reading from /home/dev/.local/state/pocketewe/uploads during this session", "3=Don’t allow"}
+	want := []string{"1=Allow once", "2=Yes, allow reading from /home/dev during this session", "3=Don’t allow"}
 	if !slices.Equal(labels, want) {
 		t.Errorf("options %q", labels)
 	}

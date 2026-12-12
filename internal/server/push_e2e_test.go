@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -149,7 +150,7 @@ func TestPushEndToEnd(t *testing.T) {
 	x.none("before the settle delay")
 	x.advance(time.Second)
 	p := x.next("the blocked alert")
-	want := payload{Kind: "blocked", Tag: "agent-w1:p3", Title: "[cc] Bump deps and changelog", Body: "Allow this change? CHANGELOG.md", URL: "/#agent=w1%3Ap3"}
+	want := payload{Kind: "blocked", Tag: "agent-w1:p3", Title: "[cc] Bump deps and changelog", Body: "Allow this change? CHANGELOG.md\n12 - - Fixed things\n12 + - Fixed a crash when the cache was empty", URL: "/#agent=w1%3Ap3"}
 	if p.msg != want || p.urgency != "high" {
 		t.Fatalf("blocked alert %+v urgency %q, want %+v high", p.msg, p.urgency, want)
 	}
@@ -181,7 +182,7 @@ func TestPushEndToEnd(t *testing.T) {
 	x.none("the agent at the desk")
 	x.advance(10 * time.Minute)
 	p = x.next("the held alert")
-	if p.msg.Kind != "blocked" || p.msg.URL != "/#agent=w4%3Ap2" || p.msg.Body != "Allow this change? CHANGELOG.md" {
+	if p.msg.Kind != "blocked" || p.msg.URL != "/#agent=w4%3Ap2" || !strings.HasPrefix(p.msg.Body, "Allow this change? CHANGELOG.md\n12 - - Fixed things\n") {
 		t.Fatalf("held alert %+v", p.msg)
 	}
 

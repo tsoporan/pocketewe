@@ -1,0 +1,13 @@
+● Working on it.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Fruit
+
+  Which fruit?
+  ❯ 1. Apple
+       Red
+    2. Banana
+       Yellow
+    3. Type something else
+
+  ↑/↓ to navigate · enter to select · esc to cancel

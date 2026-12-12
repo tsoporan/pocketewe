@@ -240,6 +240,8 @@ export interface Question {
   command: string | null;
   led_here: string | null;
   options: QuestionOption[];
+  /** What a permission for anything but a command is about: the diff, the path or the URL. */
+  context?: string;
   screen?: string; // only when kind is unknown
   /** An AskUserQuestion's tabs (one for a single question). */
   steps?: QuestionStep[];

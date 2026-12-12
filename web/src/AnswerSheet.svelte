@@ -58,6 +58,12 @@
           : "Read from the agent's screen. A tap answers it straight away.",
   );
 
+  // " 2 +gamma" and " 2 -beta", as the agents number a diff's lines.
+  function diffLine(line: string): "add" | "del" | null {
+    const sign = /^\s*\d+ ([+-])/.exec(line)?.[1];
+    return sign === "+" ? "add" : sign === "-" ? "del" : null;
+  }
+
   function pick(option: QuestionOption) {
     if (option.needs_note) denying = option;
     else onanswer(option);
@@ -107,6 +113,9 @@
     </div>
     {#if question.command}
       <code>{question.command}</code>
+    {/if}
+    {#if question.context}
+      <code class="context">{#each question.context.split("\n") as line, i (i)}<span class={diffLine(line)}>{line || " "}</span>{/each}</code>
     {/if}
     {#if question.review}
       <dl class="review">
@@ -282,6 +291,22 @@
     line-height: 1.5;
     color: #f5f5f7;
     white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  /* A diff, a path or a URL: a long one scrolls, with the buttons in view. */
+  .context {
+    font-size: 12px;
+    max-height: 34dvh;
+    overflow: auto;
+  }
+  .context span {
+    display: block;
+  }
+  .context .add {
+    color: #30d158;
+  }
+  .context .del {
+    color: #ff6961;
   }
   /* Only the dialog, unwrapped so its menu keeps its shape; it pans sideways
      and, past a third of the screen, scrolls with its last lines in view. */
