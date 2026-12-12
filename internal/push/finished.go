@@ -10,15 +10,17 @@ import (
 
 // Finished agents share one notification per device, under one tag. It
 // names every agent that finished and hasn't been looked at since, those
-// that ask something first, and buzzes at most once every Config.BuzzEvery:
-// an agent that finishes in between is added without a sound, and buzzes
-// when that time is up if it's still unread. An agent leaves it once it is
-// no longer done (herdr says so when its pane is looked at, or it works
-// again) or is opened in the app; the last one out clears it.
+// that ask something first, and buzzes at most once every Config.BuzzEvery,
+// or Config.AskEvery for one that asks: an agent that finishes in between is
+// added without a sound, and buzzes when that time is up if it's still
+// unread. Both times run from the last buzz, whatever it was for. An agent
+// leaves it once it is no longer done (herdr says so when its pane is looked
+// at, or it works again) or is opened in the app; the last one out clears it.
 
 const (
 	tagFinished      = "finished"
 	defaultBuzzEvery = 15 * time.Minute
+	defaultAskEvery  = 5 * time.Minute
 	// maxListed agents get a line of at most maxLine runes, so the body
 	// fits in maxBody.
 	maxListed = 4
@@ -82,7 +84,11 @@ func (s *Service) finishedJobsLocked(now time.Time, soonest func(time.Time)) []j
 			}
 			continue
 		}
-		next := f.lastBuzz.Add(s.cfg.BuzzEvery)
+		every := s.cfg.BuzzEvery
+		if slices.ContainsFunc(agents, func(a Agent) bool { return a.Asks && f.quiet[a.PaneID] }) {
+			every = min(every, s.cfg.AskEvery)
+		}
+		next := f.lastBuzz.Add(every)
 		buzz := !now.Before(next)
 		if !added && len(f.quiet) == 0 {
 			continue

@@ -73,6 +73,60 @@ func TestFinishedIsOneNotification(t *testing.T) {
 	}
 }
 
+// An agent that ends by asking buzzes 5 minutes after the last buzz, not 15;
+// one that only finished still waits the 15, counted from that buzz.
+func TestAnAskBuzzesSooner(t *testing.T) {
+	r, d := finishedRig(t, 0)
+	one, two, ask := doneAgent("p1", "one", 1), doneAgent("p2", "two", 1), asking(doneAgent("p3", "three", 1), "Merge it?")
+	r.svc.Observe([]Agent{one})
+	if got := r.decode(d, r.at(3*time.Second)); len(got) != 1 || got[0].msg.Silent {
+		t.Fatalf("the first: %+v", got)
+	}
+	r.clk.Set(r.start.Add(time.Minute))
+	r.svc.Observe([]Agent{one, ask})
+	if got := r.decode(d, r.at(time.Minute+3*time.Second)); len(got) != 1 || !got[0].msg.Silent {
+		t.Fatalf("the ask joins: %+v", got)
+	}
+	if got := r.at(5 * time.Minute); len(got) != 0 {
+		t.Fatalf("early: %d", len(got))
+	}
+	got := r.decode(d, r.at(5*time.Minute+3*time.Second))
+	if len(got) != 1 || got[0].msg.Silent || got[0].msg.Title != "2 agents finished, 1 asks you something" {
+		t.Fatalf("the ask's buzz: %+v", got)
+	}
+	// The ask has buzzed, so it doesn't hurry the next one.
+	r.clk.Set(r.start.Add(6 * time.Minute))
+	r.svc.Observe([]Agent{one, two, ask})
+	if got := r.decode(d, r.at(6*time.Minute+3*time.Second)); len(got) != 1 || !got[0].msg.Silent {
+		t.Fatalf("one that only finished: %+v", got)
+	}
+	if got := r.at(20 * time.Minute); len(got) != 0 {
+		t.Fatalf("early: %d", len(got))
+	}
+	if got := r.decode(d, r.at(20*time.Minute+3*time.Second)); len(got) != 1 || got[0].msg.Silent {
+		t.Fatalf("its buzz: %+v", got)
+	}
+}
+
+// An ask waits while someone is at the desk, like the rest.
+func TestAnAskWaitsAtTheDesk(t *testing.T) {
+	r, d := finishedRig(t, 5)
+	one, ask := doneAgent("p1", "one", 1), asking(doneAgent("p2", "two", 1), "Merge it?")
+	r.svc.Observe([]Agent{one})
+	if got := r.at(3 * time.Second); len(got) != 1 {
+		t.Fatalf("the first: %d", len(got))
+	}
+	r.clk.Set(r.start.Add(4 * time.Minute))
+	r.svc.FocusEvent(r.start.Add(4 * time.Minute))
+	r.svc.Observe([]Agent{one, ask})
+	if got := r.at(8 * time.Minute); len(got) != 0 {
+		t.Fatalf("sent while at the desk: %d", len(got))
+	}
+	if got := r.decode(d, r.at(9*time.Minute)); len(got) != 1 || got[0].msg.Silent {
+		t.Fatalf("after the desk: %+v", got)
+	}
+}
+
 // An agent read before the late buzz doesn't cause one.
 func TestNoLateBuzzForReadAgents(t *testing.T) {
 	r, _ := finishedRig(t, 0)

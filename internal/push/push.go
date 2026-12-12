@@ -127,10 +127,11 @@ type Config struct {
 	Now        func() time.Time
 	// Settle and Cooldown default to 3 s and 60 s when zero.
 	Settle, Cooldown time.Duration
-	// BuzzEvery is how often the Finished notification may buzz; 15 min
-	// when zero.
-	BuzzEvery time.Duration
-	Logf      func(string, ...any)
+	// BuzzEvery is how often the Finished notification may buzz, and
+	// AskEvery how often for an agent that ended by asking something; 15
+	// and 5 min when zero.
+	BuzzEvery, AskEvery time.Duration
+	Logf                func(string, ...any)
 	// Question and CanAct give a blocked alert its answer buttons (herd
 	// pass 1): Question re-reads the pane's question as the alert is sent
 	// (hub.Question), and CanAct says whether a subscription's identity may
@@ -208,6 +209,9 @@ func Open(stateDir string, cfg Config) (*Service, error) {
 	}
 	if cfg.BuzzEvery == 0 {
 		cfg.BuzzEvery = defaultBuzzEvery
+	}
+	if cfg.AskEvery == 0 {
+		cfg.AskEvery = defaultAskEvery
 	}
 	if cfg.Logf == nil {
 		cfg.Logf = func(string, ...any) {}
