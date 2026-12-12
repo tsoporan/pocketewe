@@ -268,6 +268,11 @@ func Parse(text string) Screen {
 	if strings.HasPrefix(s.Prompt, "Do you want to") && strings.HasPrefix(best[0].Label, "Yes") {
 		s.Kind = KindPermission
 		s.readBox(above)
+		if s.Tool == "" && slices.ContainsFunc(lines[:bestFirst], isBashHeader) {
+			// A rule printed by the command ends above early. It's still a
+			// command approval, with no command read.
+			s.Tool = bashTool
+		}
 		if m := editTarget.FindStringSubmatch(s.Prompt); m != nil {
 			s.Target = m[1]
 		}
@@ -414,13 +419,22 @@ func nonBlankAbove(lines []string, i int) []string {
 	return out
 }
 
+// bashTool heads Claude Code's command approval.
+const bashTool = "Bash command"
+
+// isBashHeader reports whether a screen line is that header.
+func isBashHeader(l string) bool {
+	tool, _, _ := strings.Cut(strings.Trim(l, " \t\r│"), " · ")
+	return tool == bashTool
+}
+
 // readBox finds the permission header and, for Bash, the command under it.
 // above is nearest first, so the header is the furthest one.
 func (s *Screen) readBox(above []string) {
 	for i := len(above) - 1; i >= 1; i-- {
 		tool, _, _ := strings.Cut(above[i], " · ")
 		switch tool {
-		case "Bash command":
+		case bashTool:
 			s.Tool = tool
 			s.Command = bashCommand(above[1:i])
 			return
@@ -486,7 +500,7 @@ func Build(paneID string, seq uint64, screen string, p Pending) Question {
 	if led := cmp.Or(p.LedHere, p.Description); led != "" {
 		q.LedHere = &led
 	}
-	bash := s.Kind == KindPermission && (s.Tool == "Bash command" || s.Tool == toolCommand || p.Command != "")
+	bash := s.Kind == KindPermission && (s.Tool == bashTool || s.Tool == toolCommand || p.Command != "")
 	if cmd := cmp.Or(p.Command, s.Command); bash && cmd != "" {
 		q.Command = &cmd
 		q.ScreenOnly = s.Tool == toolCommand && p.Command == ""
