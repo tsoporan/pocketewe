@@ -398,6 +398,13 @@ func nonBlank(lines []string) int {
 // maxAbove is how many lines nonBlankAbove reads up from the options.
 const maxAbove = 40
 
+// promptTop reports whether a line is the top of a prompt: a ── rule or a ╭
+// box corner.
+func promptTop(l string) bool {
+	l = strings.TrimSpace(l)
+	return strings.HasPrefix(l, "╭") || strings.HasPrefix(l, "──")
+}
+
 // nonBlankAbove returns the trimmed non-blank lines above line i, nearest
 // first, up to the top of the prompt (a ── rule or a ╭ box corner), at most
 // maxAbove of them.
@@ -405,7 +412,7 @@ func nonBlankAbove(lines []string, i int) []string {
 	var out []string
 	for j := i - 1; j >= 0 && len(out) < maxAbove; j-- {
 		l := strings.TrimSpace(lines[j])
-		if strings.HasPrefix(l, "╭") || strings.HasPrefix(l, "──") {
+		if promptTop(l) {
 			break
 		}
 		if l != "" {
@@ -475,6 +482,9 @@ func bashCommand(raw []string) (cmd string, ok bool) {
 	for i := first - 2; i >= 0; i-- {
 		switch l := raw[i]; {
 		case isBashHeader(l):
+			if i == 0 || !fullRule(raw[i-1]) {
+				return "", false
+			}
 			var out []string
 			for _, c := range raw[first:end] {
 				if c = strings.TrimSpace(clean(c)); c != "" {
@@ -491,11 +501,12 @@ func bashCommand(raw []string) (cmd string, ok bool) {
 
 // commandSpan is where the command's lines are in raw, as raw[first:end]:
 // the run of │ lines that ends at the dashed rule nearest the prompt. It is
-// empty when the nearest frame holds no command.
+// empty when this prompt's frame holds no command; a frame above the prompt's
+// own top is earlier output, which an agent can make look like anything.
 func commandSpan(raw []string) (first, end int) {
 	end = len(raw) - 1
 	for end >= 0 && !dashedRule(raw[end]) {
-		if commandLine(raw[end]) {
+		if commandLine(raw[end]) || promptTop(raw[end]) {
 			return 0, 0
 		}
 		end--

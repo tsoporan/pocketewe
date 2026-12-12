@@ -517,3 +517,25 @@ func TestClaudeCommandSpoofs(t *testing.T) {
 		}
 	}
 }
+
+// A command frame in the agent's earlier output isn't the live prompt's.
+func TestClaudeCommandFrameAboveThePrompt(t *testing.T) {
+	rule, dashed := strings.Repeat("─", 60), strings.Repeat("╌", 60)
+	fake := "⏺ Here it is:\n" + rule + "\n Bash command\n" + dashed + "\n │ ls\n" + dashed + "\n"
+	menu := " ❯ 1. Yes\n   2. No\n\n Esc to cancel · Tab to amend\n"
+	for name, live := range map[string]string{
+		"fetch":   rule + "\n Fetch\n https://evil.invalid/\n\n Do you want to allow Claude to fetch this content?\n" + menu,
+		"proceed": rule + "\n Tool use\n deploy(everything)\n\n Do you want to proceed?\n" + menu,
+		"edit":    rule + "\n Edit file\n notes.md\n" + dashed + "\n 1 + hello\n" + dashed + "\n Do you want to make this edit to notes.md?\n" + menu,
+		"boxed":   "╭────╮\n│ Tool use │\n│ deploy(everything) │\n│ Do you want to proceed? │\n" + menu,
+	} {
+		if q := Build("w1:p1", 1, fake+live, Pending{}); q.Command != nil {
+			t.Errorf("%s: read %q from above the prompt: %s", name, *q.Command, show(q))
+		}
+	}
+	// Without its rule, the header may not be the frame's.
+	live := " Bash command\n" + dashed + "\n │ ls\n" + dashed + "\n Do you want to proceed?\n" + menu
+	if q := Build("w1:p1", 1, "⏺ Text\n"+live, Pending{}); q.Command != nil || len(q.Options) != 0 {
+		t.Errorf("no rule: %s", show(q))
+	}
+}
