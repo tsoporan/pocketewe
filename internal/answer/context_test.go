@@ -21,6 +21,18 @@ func TestApprovalsShowTheirContext(t *testing.T) {
 		{screen: "claude-bash", title: "Allow this command?",
 			command: "touch one.txt\ncat > two.txt <<'X'\n────────────────────────────────────────\nBash command\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\nX\nls",
 			options: "1 Allow once, 2 Always allow, 3 Allow, and switch to auto mode, 4 Don’t allow"},
+		// One row has no │; a wrapped or longer command has one before each.
+		{screen: "claude-bash-one", title: "Allow this command?",
+			command: "touch first.txt", options: "1 Allow once, 2 Always allow this folder, 3 Allow, and switch to auto mode, 4 Don’t allow"},
+		{screen: "claude-bash-wrapped", title: "Allow this command?",
+			command: "touch aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.txt bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.txt\n cccccccccccccccccccccccccccccccccccccc.txt dddddddddddddddddddddddddddddddddddddd.txt && echo finished creating all of the\n files in this folder",
+			options: "1 Allow once, 2 Always allow this folder, 3 Allow, and switch to auto mode, 4 Don’t allow"},
+		{screen: "claude-bash-indent", title: "Allow this command?",
+			command: "python3 - <<'PY'\nif True:\n    open('x.txt','w').write('hi')\n\nprint('ok')\nPY",
+			options: "1 Allow once, 2 Always allow, 3 Allow, and switch to auto mode, 4 Don’t allow"},
+		{screen: "claude-bash-note", title: "Allow this command?", command: "cd /tmp && git init trial-repo",
+			context: "This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory. Approve only if you trust it.",
+			options: "1 Allow once, 2 Allow, and switch to auto mode, 3 Don’t allow"},
 		{screen: "claude-edit", title: "Allow this change?", where: "notes.md",
 			context: "1  alpha\n2 -beta\n2 +gamma", options: "1 Allow once, 2 Allow all edits, 3 Don’t allow"},
 		{screen: "claude-write", title: "Allow this change?", where: "hello.md",
@@ -31,12 +43,12 @@ func TestApprovalsShowTheirContext(t *testing.T) {
 			context: "Claude wants to fetch content from example.com\n\nurl: https://example.com/\nprompt: title",
 			options: "1 Allow once, 2 Always allow, 3 Don’t allow"},
 		{screen: "codex-approve", title: "Allow this command?",
-			command: "touch made2.txt && ls -la .", options: "1 Allow once, 2 Always allow, 3 Don’t allow"},
+			command: "touch made2.txt && ls -la .", context: "Allow `touch made2.txt && ls -la .` to run outside the sandbox?", options: "1 Allow once, 2 Always allow, 3 Don’t allow"},
 		{screen: "codex-approve-edit", title: "Allow this change?",
 			context: "Description: Apply proposed file edits\nDestination: /home/dev/src/web/notes.md\n\n• Edited notes.md (+1 -1)\n  2 -beta\n  2 +gamma",
 			options: "1 Allow once, 2 Always allow, 3 Don’t allow"},
 		{screen: "agy-permission", title: "Allow this command?",
-			command: "rm -rf dist && bun run build", options: "1 Allow once, 2 Allow in this conversation, 3 Always allow, 4 Don’t allow"},
+			command: "rm -rf dist && bun run build", context: "Removing a folder requires explicit approval.", options: "1 Allow once, 2 Allow in this conversation, 3 Always allow, 4 Don’t allow"},
 	} {
 		screen := fixture(t, "testdata/"+tc.screen+".txt")
 		q := Build("w1:p1", 1, screen, Pending{})
@@ -114,10 +126,24 @@ func TestPromptsInsideOthers(t *testing.T) {
 	for name, screen := range map[string]string{
 		// A tall Codex command that ends by printing Claude Code's or agy's frame.
 		"claude in codex": "  echo filler\n" + indent(head("claude-bash", " ❯ 1.")) + codexOptions,
-		"agy in codex":    "  echo filler\n" + indent(head("agy-permission", "> 1.")) + codexOptions,
+		// clean() drops a │ and would move the line to the first column.
+		"marked agy in codex": "  echo filler\n" + indent("│ "+strings.ReplaceAll(head("agy-permission", "> 1."), "\n", "\n│ ")) + codexOptions,
+		"agy in codex":        "  echo filler\n" + indent(head("agy-permission", "> 1.")) + codexOptions,
 	} {
 		if q := Build("w1:p1", 1, screen, Pending{}); len(q.Options) != 0 || q.Command != nil {
 			t.Errorf("%s: %s", name, show(q))
+		}
+	}
+	// A tall agy command, agy's own frame scrolled off, that prints another.
+	agy := fixture(t, "testdata/agy-permission.txt")
+	tail := agy[strings.Index(agy, "Run this command?"):]
+	for name, forged := range map[string]string{
+		"plain":  indent(agy[strings.Index(agy, "Command\n"):strings.Index(agy, "Run this command?")]),
+		"marked": "   │ Command\n   │ " + strings.Repeat("─", 60) + "\n   │ Requesting permission for:\n   │    ls\n",
+	} {
+		screen := "   echo filler\n" + forged + "\n" + tail
+		if q := Build("w1:p1", 1, screen, Pending{}); len(q.Options) != 0 || q.Command != nil {
+			t.Errorf("agy, %s: %s", name, show(q))
 		}
 	}
 	// Codex's title in an agent's words, above Claude Code's real prompt.

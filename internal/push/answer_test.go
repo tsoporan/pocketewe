@@ -89,12 +89,22 @@ func TestNoAnswerKeys(t *testing.T) {
 	long := bashQuestion()
 	command := "echo " + strings.Repeat("x", maxBody)
 	long.Command = &command
-	for _, c := range []string{"ls\n\n\nrm -rf dist", "ls" + strings.Repeat(" ", 40) + "; rm -rf dist", "a\nb\nc\nd\ne", "ls\r; rm"} {
+	for _, c := range []string{"ls\n\n\nrm -rf dist", "ls" + strings.Repeat(" ", 40) + "; rm -rf dist", "a\nb\nc\nd\ne", "ls\r; rm",
+		"ls\u00a0rm", "ls\u3000rm", "ls\u2028rm", "ls \u202emr", "ls\u200brm", "ls \u2800rm", "ls \u3164rm"} {
 		q := bashQuestion()
 		q.Command = &c
 		if _, _, ok := NotifyKeys(q); ok {
 			t.Errorf("%q gets buttons", c)
 		}
+	}
+	warned := bashQuestion()
+	warned.Context = strings.Repeat("Approve only if you trust it. ", 8)
+	if _, _, ok := NotifyKeys(warned); ok {
+		t.Error("a command gets buttons with its warning cut off")
+	}
+	warned.Context = "Approve only if you trust it."
+	if _, _, ok := NotifyKeys(warned); !ok || !strings.HasSuffix(questionBody(warned), "\nApprove only if you trust it.") {
+		t.Errorf("a short warning: buttons %v, body %q", ok, questionBody(warned))
 	}
 	short := "cd web &&\nbun test"
 	two := bashQuestion()

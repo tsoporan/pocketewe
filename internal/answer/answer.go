@@ -88,7 +88,8 @@ type Question struct {
 	LedHere *string  `json:"led_here"`
 	Options []Option `json:"options"`
 	// Context is what a permission for anything but a command is about: the
-	// diff, the path or the URL, as the agent shows it.
+	// diff, the path or the URL, as the agent shows it. With a Command, it is
+	// what the agent adds to it: a warning, or why it asks.
 	Context string `json:"context,omitempty"`
 	// Screen is the dialog part of the screen (see DialogTail), or all of it
 	// when an approval's context couldn't be read; only for KindUnknown: the
@@ -137,6 +138,7 @@ type Screen struct {
 	Command string // for a Bash permission, the command shown in the box
 	Target  string // for an edit permission, the file named in the prompt
 	Context string // for any other permission, what it is about
+	Note    string // what the agent adds to a command: a warning, or its reason
 	// Unread is set for an approval whose command or context isn't whole on
 	// the screen. Build then offers no buttons.
 	Unread bool
@@ -157,6 +159,8 @@ var (
 	checkbox   = regexp.MustCompile(`^\[[ xX✔✓]\]`)
 	editTarget = regexp.MustCompile(`^Do you want to (?:make this edit to|create|overwrite) (.+?)\?$`)
 	alwaysFor  = regexp.MustCompile(`^Yes, and don['’]t ask again for:? (.+?)(?: commands in .+)?$`)
+	// folderAccess is Claude Code's offer to open a whole folder.
+	folderAccess = regexp.MustCompile(`^Yes, and always allow access to (.+) from this project$`)
 	// startsWith is the prefix in agy's "always allow" labels.
 	startsWith = regexp.MustCompile(`commands that start with ['‘](.+?)['’]`)
 	// tabRow is an AskUserQuestion's tab row; tabItem is one tab in it.
@@ -293,8 +297,8 @@ func Parse(text string) Screen {
 	}
 	if s.Prompt == agyRunPrompt || slices.Contains(above, permissionFor) && strings.HasPrefix(best[0].Label, "Yes") {
 		s.Kind, s.Unread = KindPermission, true
-		if cmd, ok := agyCommand(lines[:bestFirst]); ok {
-			s.Tool, s.Command, s.Unread = toolCommand, cmd, false
+		if cmd, note, ok := agyCommand(raw[:bestFirst]); ok {
+			s.Tool, s.Command, s.Note, s.Unread = toolCommand, cmd, note, false
 		}
 		return s
 	}
@@ -337,24 +341,25 @@ const maxCommandLines = 12
 // no Bash title. Even read, it is only the screen's word for the command,
 // so the question is marked ScreenOnly and gets no push buttons.
 //
-// Its own lines start in the first column and the command's don't, so a frame
-// drawn inside another agent's prompt isn't one either.
-func agyCommand(lines []string) (cmd string, ok bool) {
+// lines are the raw screen: its own lines start in the first column and the
+// command's don't, so a frame drawn by the command, or inside another
+// agent's prompt, isn't one either.
+func agyCommand(lines []string) (cmd, note string, ok bool) {
 	header, marker, prompt := -1, -1, -1
 	for i, l := range lines {
 		t := strings.TrimSpace(l)
 		if (t == toolCommand || t == permissionFor || t == agyRunPrompt) && !firstColumn(l) {
-			return "", false
+			return "", "", false
 		}
 		switch {
-		case t == toolCommand && i+1 < len(lines) && fullRule(lines[i+1]):
+		case t == toolCommand && i+1 < len(lines) && fullRule(lines[i+1]) && firstColumn(lines[i+1]):
 			if header >= 0 {
-				return "", false
+				return "", "", false
 			}
 			header = i
 		case t == permissionFor:
 			if marker >= 0 {
-				return "", false
+				return "", "", false
 			}
 			marker = i
 		case t == agyRunPrompt:
@@ -366,7 +371,7 @@ func agyCommand(lines []string) (cmd string, ok bool) {
 	// taller than the screen could push agy's own frame off the top and
 	// print one of its own below.
 	if header < 1 || marker < header || prompt < marker || prompt-header > maxAbove || prompt-marker-1 > maxCommandLines {
-		return "", false
+		return "", "", false
 	}
 	var out []string
 	for _, l := range lines[marker+1 : prompt] {
@@ -374,15 +379,18 @@ func agyCommand(lines []string) (cmd string, ok bool) {
 		if t == "" {
 			continue
 		}
+		if firstColumn(l) {
+			return "", "", false
+		}
 		if t == toolCommand || strings.HasPrefix(t, "╭") || strings.HasPrefix(t, "──") || strings.HasPrefix(t, "━━") {
-			return "", false
+			return "", "", false
 		}
 		out = append(out, t)
 	}
 	if len(out) == 0 {
-		return "", false
+		return "", "", false
 	}
-	return strings.Join(out, "\n"), true
+	return strings.Join(out, "\n"), prose(lines[header+2 : marker]), true
 }
 
 // readAsk reads a question asked with a tool, and reports whether it knows
@@ -503,113 +511,22 @@ func nonBlankAbove(lines []string, i int) []string {
 	return out
 }
 
-// bashTool heads Claude Code's command approval.
-const bashTool = "Bash command"
-
 // readBox finds what a Claude Code permission is for: a command, or
 // anything else with its context. raw is the screen above the options.
 func (s *Screen) readBox(raw []string) {
-	if cmd, ok := bashCommand(raw); ok {
-		s.Tool, s.Command = bashTool, cmd
-		return
-	}
-	// Still a command's approval when its header is on the screen, or when
-	// a command's lines end right above the prompt with the header scrolled
-	// off.
-	if slices.ContainsFunc(raw, func(l string) bool { return isBashHeader(clean(l)) }) ||
-		s.Prompt == "Do you want to proceed?" && hasCommand(raw) {
-		s.Tool, s.Unread = bashTool, true
-		return
-	}
-	var ok bool
-	s.Tool, s.Context, ok = claudePrompt(raw)
-	s.Unread = !ok
-}
-
-// isBashHeader reports whether a line reads "Bash command", alone or before
-// a title ("Bash command · Run the tests").
-func isBashHeader(l string) bool {
-	tool, _, _ := strings.Cut(strings.TrimSpace(l), " · ")
-	return tool == bashTool
-}
-
-// bashCommand reads the command of Claude Code's approval from the raw
-// screen above the options:
-//
-//	────────
-//	 Bash command · Rebuild the bundle
-//	 What it does
-//	╌╌╌╌╌╌╌╌
-//	 │ rm -rf dist &&
-//	 │ bun run build
-//	╌╌╌╌╌╌╌╌
-//	 A note
-//	 Do you want to proceed?
-//
-// Claude Code puts a │ before every line of the command, and none before its
-// own header and rules. So a header or a rule without one isn't the
-// command's, and nothing a command prints can pass for the frame or cut the
-// command short. ok is false unless the whole frame is on the screen.
-func bashCommand(raw []string) (cmd string, ok bool) {
-	first, end := commandSpan(raw)
-	if first < 1 || !dashedRule(raw[first-1]) {
-		return "", false
-	}
-	for i := first - 2; i >= 0; i-- {
-		switch l := raw[i]; {
-		case isBashHeader(l):
-			if i == 0 || !fullRule(raw[i-1]) || !firstColumn(raw[i-1]) {
-				return "", false
-			}
-			var out []string
-			for _, c := range raw[first:end] {
-				if c = strings.TrimSpace(clean(c)); c != "" {
-					out = append(out, c)
-				}
-			}
-			return strings.Join(out, "\n"), len(out) > 0
-		case commandLine(l), dashedRule(l), fullRule(l):
-			return "", false
+	f, ok := claudePrompt(raw)
+	s.Tool, s.Unread = f.header, true
+	switch {
+	case !ok:
+	case f.header == bashTool:
+		if cmd, ok := unmark(f.body); ok && cmd != "" {
+			s.Command, s.Note, s.Unread = cmd, prose(f.note), false
 		}
+	default:
+		s.Context = f.text()
+		s.Unread = s.Context == ""
 	}
-	return "", false
 }
-
-// commandSpan is where the command's lines are in raw, as raw[first:end]:
-// the run of │ lines that ends at the dashed rule nearest the prompt. It is
-// empty when this prompt's frame holds no command; a frame above the prompt's
-// own top is earlier output, which an agent can make look like anything.
-func commandSpan(raw []string) (first, end int) {
-	end = len(raw) - 1
-	for end >= 0 && !dashedRule(raw[end]) {
-		if commandLine(raw[end]) || promptTop(raw[end]) {
-			return 0, 0
-		}
-		end--
-	}
-	if end < 0 {
-		return 0, 0
-	}
-	first = end
-	for first > 0 && commandLine(raw[first-1]) {
-		first--
-	}
-	return first, end
-}
-
-// hasCommand reports whether a command's lines end above the prompt.
-func hasCommand(raw []string) bool {
-	first, end := commandSpan(raw)
-	return end > first
-}
-
-// commandLine reports whether a raw line has the │ Claude Code puts before
-// each line of a command.
-func commandLine(l string) bool { return strings.HasPrefix(strings.TrimLeft(l, " "), "│") }
-
-// dashedRule reports whether a raw line is a ╌ rule of Claude Code's own: in
-// the first column, where nothing inside a prompt is.
-func dashedRule(l string) bool { return strings.HasPrefix(l, "╌") }
 
 // Build parses screen and returns the question for the agent at paneID.
 // seq is the hub's epoch for the agent, which changes with every status
@@ -667,7 +584,7 @@ func Build(paneID string, seq uint64, screen string, p Pending) Question {
 	case KindPermission:
 		switch {
 		case bash:
-			q.Title = "Allow this command?"
+			q.Title, q.Context = "Allow this command?", s.Note
 		case s.Target != "" || s.Tool == "Edit":
 			q.Title, q.Context = "Allow this change?", s.Context
 			if diff, ok := strings.CutPrefix(s.Context, s.Target+"\n"); ok && s.Target != "" {
@@ -749,6 +666,9 @@ func plainPermission(o *Option, bash, edit bool) {
 		} else {
 			o.Sub = "Won’t ask again for this in this project"
 		}
+	case folderAccess.MatchString(label):
+		o.Label = "Always allow this folder"
+		o.Sub = "Won’t ask again for access to " + folderAccess.FindStringSubmatch(label)[1] + " in this project"
 	case strings.HasPrefix(label, "Yes, and always allow in this conversation"):
 		o.Label = "Allow in this conversation"
 		o.Sub = "Won’t ask again until the conversation ends"

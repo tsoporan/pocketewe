@@ -114,7 +114,9 @@
     {#if question.command}
       <code>{question.command}</code>
     {/if}
-    {#if question.context}
+    {#if question.command && question.context}
+      <p class="note">{question.context}</p>
+    {:else if question.context}
       <code class="context">{#each question.context.split("\n") as line, i (i)}<span class={diffLine(line)}>{line || " "}</span>{/each}</code>
     {/if}
     {#if question.review}
@@ -292,6 +294,13 @@
     color: #f5f5f7;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+  /* What the agent adds to a command: a warning, or why it asks. */
+  .note {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.45;
+    color: #a1a1a6;
   }
   /* A diff, a path or a URL: a long one scrolls, with the buttons in view. */
   .context {

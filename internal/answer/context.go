@@ -25,50 +25,100 @@ import (
 // list no reader knows, what it would OK isn't known either.
 var approves = regexp.MustCompile(`(?i)^(yes|allow|approve|accept|proceed|continue|trust|run|ok)\b`)
 
-// claudePrompt reads Claude Code's prompt for anything but a command, from
-// the raw screen above the options:
+// bashTool heads Claude Code's command approval.
+const bashTool = "Bash command"
+
+// claudeFrame is Claude Code's permission prompt:
 //
 //	────────
-//	 Edit file
-//	 notes.md
-//	╌╌╌╌╌╌╌╌
-//	 1  alpha
-//	 2 -beta
-//	 2 +gamma
-//	╌╌╌╌╌╌╌╌
-//	 Do you want to make this edit to notes.md?
+//	 Bash command
+//	 Start a repository            about
 //
-// Its rules start in the first column and everything inside is indented, so
-// a rule in a file or an argument can't pass for the top. ok is false unless
-// the top is on the screen. Read on 2026-12-12 in Claude Code 2.1.346, for an
-// edit, a new file, a read outside the project and a web fetch.
-func claudePrompt(raw []string) (header, body string, ok bool) {
-	end := len(raw) - 1
-	for end >= 0 && strings.TrimSpace(raw[end]) == "" {
-		end--
-	}
-	top := end
+//	╌╌╌╌╌╌╌╌
+//	 cd /tmp && git init trial     body: a command, a diff, a URL
+//	╌╌╌╌╌╌╌╌
+//
+//	 │ This command changes …      note, sometimes
+//	 │ Approve only if …
+//
+//	 Do you want to proceed?
+//
+// Text that takes more than one row has a │ before each, a command's and a
+// note's alike; a diff has line numbers instead.
+type claudeFrame struct {
+	header            string
+	about, body, note []string
+}
+
+// claudePrompt reads the frame from the raw screen above the options. Its
+// rules start in the first column and everything inside is indented, so
+// nothing a command, a file or an argument prints can pass for a part of it.
+// ok is false unless all of it, from its top rule down, is on the screen.
+// Read on 2026-12-12 in Claude Code 2.1.346: commands (one row, wrapped, many
+// lines, with a note, taller than the screen), an edit, a new file, a read
+// outside the project and a web fetch.
+func claudePrompt(raw []string) (f claudeFrame, ok bool) {
+	raw = trimBlank(raw)
+	prompt := len(raw) - 1
+	top, dashes := prompt, []int{}
 	for ; top >= 0; top-- {
-		l := strings.TrimRight(raw[top], " \t\r")
-		if strings.HasPrefix(l, "──") {
+		if l := raw[top]; strings.HasPrefix(l, "╌") {
+			dashes = append(dashes, top)
+		} else if firstColumn(l) {
 			break
 		}
-		if l != "" && !strings.HasPrefix(l, " ") && !strings.HasPrefix(l, "╌") {
-			return "", "", false
+	}
+	if top < 0 || !fullRule(raw[top]) || top+1 >= prompt {
+		return f, false
+	}
+	f.header, _, _ = strings.Cut(strings.TrimSpace(raw[top+1]), " · ")
+	switch len(dashes) {
+	case 0:
+		f.about = raw[top+2 : prompt]
+	case 2:
+		f.about, f.body, f.note = raw[top+2:dashes[1]], raw[dashes[1]+1:dashes[0]], raw[dashes[0]+1:prompt]
+	default:
+		return f, false
+	}
+	return f, f.header != ""
+}
+
+// text is everything the frame says between its header and the question.
+func (f claudeFrame) text() string {
+	var parts []string
+	for _, lines := range [][]string{f.about, f.body, f.note} {
+		if t, _ := unmark(lines); t != "" {
+			parts = append(parts, t)
 		}
 	}
-	if top < 0 || !fullRule(raw[top]) || top+1 >= end {
-		return "", "", false
-	}
-	header, _, _ = strings.Cut(strings.TrimSpace(raw[top+1]), " · ")
-	var out []string
-	for _, l := range raw[top+2 : end] {
-		if !strings.HasPrefix(l, "╌") {
-			out = append(out, strings.TrimPrefix(strings.TrimRight(l, " \t\r"), " "))
+	return strings.Join(parts, "\n\n")
+}
+
+// unmark is text as the frame holds it, without the column of space it is
+// indented by, or the │ before each row. ok is false when only some rows have
+// the mark, which no text of one kind does.
+func unmark(lines []string) (text string, ok bool) {
+	lines = trimBlank(lines)
+	out, marked := make([]string, len(lines)), 0
+	for i, l := range lines {
+		l = strings.TrimPrefix(strings.TrimRight(l, " \t\r"), " ")
+		if rest, has := strings.CutPrefix(l, "│"); has {
+			marked++
+			l = strings.TrimPrefix(rest, " ")
 		}
+		out[i] = l
 	}
-	body = strings.Join(trimBlank(out), "\n")
-	return header, body, header != "" && body != ""
+	if marked != 0 && marked != len(lines) {
+		return strings.Join(out, "\n"), false
+	}
+	return strings.Join(out, "\n"), true
+}
+
+// prose is a note's rows as one paragraph, without the "Reason: " Codex and
+// agy put first.
+func prose(lines []string) string {
+	text, _ := unmark(lines)
+	return strings.TrimPrefix(strings.Join(strings.Fields(text), " "), "Reason: ")
 }
 
 // trimBlank drops blank lines at either end.
@@ -171,6 +221,9 @@ func (s *Screen) readCodexApproval(raw []string) bool {
 			return true
 		}
 		s.Tool, s.Command = toolCommand, strings.TrimPrefix(text(details[i:]), "$ ")
+		if r := slices.IndexFunc(details[:i], func(l string) bool { return strings.HasPrefix(l, "  Reason: ") }); r >= 0 {
+			s.Note = prose(details[r:i])
+		}
 		s.Unread = false
 	case codexEdit:
 		s.Tool = "Edit"

@@ -345,7 +345,7 @@ func TestPushCarriesAnswerKeys(t *testing.T) {
 	if p.Answer == nil || p.Answer.PaneID != "w1:p1" || p.Answer.Allow != "1" || p.Answer.Deny != "3" || p.Answer.QuestionID == "" {
 		t.Fatalf("answer %+v in %q", p.Answer, plain)
 	}
-	if p.Body != "Wants to run: rm -rf dist && bun run build" || p.Title != "[cc] Refactor auth middleware" {
+	if p.Body != "Wants to run: rm -rf dist && bun run build\nrm -rf removes files for good; check the path first." || p.Title != "[cc] Refactor auth middleware" {
 		t.Errorf("payload %+v", p)
 	}
 	// The command is the body; option labels and the
@@ -416,7 +416,7 @@ func TestPushAnswerKeysOnlyForControllers(t *testing.T) {
 			}
 			reblock(t, e, "w1:p1")
 			p, plain := nextBlocked(t, e, dev, "invented-device-ro", 0)
-			if p.Answer != nil || p.Body != "Wants to run: rm -rf dist && bun run build" {
+			if p.Answer != nil || p.Body != "Wants to run: rm -rf dist && bun run build\nrm -rf removes files for good; check the path first." {
 				t.Errorf("payload %q", plain)
 			}
 		})

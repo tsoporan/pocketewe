@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/tsoporan/pocketewe/internal/answer"
@@ -69,13 +70,27 @@ const maxBodyLines = 4
 
 // hidesSome matches a blank line or a long gap, which could push the rest of
 // a command out of sight.
-var hidesSome = regexp.MustCompile(`\n\s*\n|[ \t]{4,}|[^\S \t\n]`)
+var hidesSome = regexp.MustCompile(`\n[ \t]*\n|[ \t]{4,}`)
+
+// unseen reports whether a rune draws nothing, or changes how its neighbours
+// are drawn: a control or format character (a bidi override, say), any space
+// but the plain one, and the few letters and symbols that are blank.
+func unseen(r rune) bool {
+	switch r {
+	case '\n', '\t':
+		return false
+	case '\u115f', '\u1160', '\u2800', '\u3164', '\uffa0':
+		return true
+	}
+	return !unicode.IsPrint(r)
+}
 
 // tooLong reports whether a notification might not show the question's
 // command whole.
 func tooLong(q *answer.Question) bool {
 	body := questionBody(q)
-	return utf8.RuneCountInString(body) > maxBody || strings.Count(body, "\n") >= maxBodyLines || hidesSome.MatchString(body)
+	return utf8.RuneCountInString(body) > maxBody || strings.Count(body, "\n") >= maxBodyLines ||
+		hidesSome.MatchString(body) || strings.ContainsFunc(body, unseen)
 }
 
 func isDigit(k string) bool { return len(k) == 1 && k[0] >= '1' && k[0] <= '9' }
@@ -179,15 +194,19 @@ func noButtonsReason(q *answer.Question, canAct bool) string {
 	return "its options are not Allow once and Don't allow"
 }
 
-// questionBody is a blocked push's body: the command it wants to run, or
-// the question it asks; "" for a question with neither (the plain body
+// questionBody is a blocked push's body: the command it wants to run, with
+// what the agent says about it, or the question it asks; "" for a question with neither (the plain body
 // stays).
 func questionBody(q *answer.Question) string {
 	switch {
 	case q == nil || q.Kind == answer.KindUnknown:
 		return ""
 	case q.Command != nil && *q.Command != "":
-		return "Wants to run: " + strings.TrimSpace(*q.Command)
+		body := "Wants to run: " + strings.TrimSpace(*q.Command)
+		if q.Context != "" {
+			body += "\n" + q.Context // the agent's warning, or its reason
+		}
+		return body
 	case q.Context != "":
 		// What it's about, whole or cut by the body's length: the diff, the
 		// path or the URL.

@@ -47,6 +47,7 @@ func TestBuildFixtures(t *testing.T) {
 			name:   "bash permission, screen only",
 			screen: "w1-p1.blocked.txt",
 			want: Question{Kind: KindPermission, Title: "Allow this command?", Command: ptr("rm -rf dist && bun run build"),
+				Context: "rm -rf removes files for good; check the path first.",
 				Options: []Option{allowOnce, alwaysRmRf, dontAllow}},
 		},
 		{
@@ -57,6 +58,7 @@ func TestBuildFixtures(t *testing.T) {
 			want: Question{Kind: KindPermission, Title: "Allow this command?", Where: "~/api",
 				Command: ptr("rm -rf dist && bun run build"),
 				LedHere: ptr("The auth tests pass (212 of 212). It wants to rebuild the bundle."),
+				Context: "rm -rf removes files for good; check the path first.",
 				Options: []Option{allowOnce, alwaysRmRf, dontAllow}},
 		},
 		{
@@ -215,7 +217,7 @@ func TestPermissionDetails(t *testing.T) {
 	}
 	for name, cmd := range map[string]string{"w1-p1.blocked.txt": "rm -rf dist && bun run build", "testdata/legacy-box.txt": ""} {
 		s := Parse(fixture(t, name))
-		if s.Tool != "Bash command" || s.Command != cmd || s.Unread != (cmd == "") || s.Prompt != "Do you want to proceed?" {
+		if s.Command != cmd || s.Unread != (cmd == "") || s.Prompt != "Do you want to proceed?" {
 			t.Errorf("Parse(%s): %+v", name, s)
 		}
 	}
@@ -223,6 +225,7 @@ func TestPermissionDetails(t *testing.T) {
 		"Yes, and don't ask again for: git push:*": {Label: "Always allow", Sub: "Won’t ask again for git push in this project"},
 		"Yes, proceed": {Label: "Allow once", Sub: "Allows it this time"},
 		"Yes, and don't ask again for commands that start with `make`": {Label: "Always allow", Sub: "Won’t ask again for commands that start with `make`"},
+		"Yes, and always allow access to /srv/data from this project":  {Label: "Always allow this folder", Sub: "Won’t ask again for access to /srv/data in this project"},
 		"Yes, and don't ask again for these files":                     {Label: "Always allow", Sub: "Won’t ask again for these files"},
 		"No, and tell Codex what to do differently":                    {Label: "Don’t allow", Sub: "Then tell it what to do instead", NeedsNote: true},
 	} {

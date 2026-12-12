@@ -224,7 +224,7 @@ func TestNotificationAnswerEndToEnd(t *testing.T) {
 		a.PaneID != "w1:p1" || a.QuestionID == "" || a.Allow != "1" || a.Deny != "3" {
 		t.Fatalf("blocked alert %+v answer %+v urgency %q", p.msg, a, p.urgency)
 	}
-	if p.msg.Body != "Wants to run: rm -rf dist && bun run build" {
+	if p.msg.Body != "Wants to run: rm -rf dist && bun run build\nrm -rf removes files for good; check the path first." {
 		t.Errorf("body %q", p.msg.Body)
 	}
 	x.advance(2 * time.Minute)
