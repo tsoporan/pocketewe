@@ -336,10 +336,16 @@ const maxCommandLines = 12
 // for the whole. Otherwise ok is false: the question gets no command and
 // no Bash title. Even read, it is only the screen's word for the command,
 // so the question is marked ScreenOnly and gets no push buttons.
+//
+// Its own lines start in the first column and the command's don't, so a frame
+// drawn inside another agent's prompt isn't one either.
 func agyCommand(lines []string) (cmd string, ok bool) {
 	header, marker, prompt := -1, -1, -1
 	for i, l := range lines {
 		t := strings.TrimSpace(l)
+		if (t == toolCommand || t == permissionFor || t == agyRunPrompt) && !firstColumn(l) {
+			return "", false
+		}
 		switch {
 		case t == toolCommand && i+1 < len(lines) && fullRule(lines[i+1]):
 			if header >= 0 {
@@ -552,7 +558,7 @@ func bashCommand(raw []string) (cmd string, ok bool) {
 	for i := first - 2; i >= 0; i-- {
 		switch l := raw[i]; {
 		case isBashHeader(l):
-			if i == 0 || !fullRule(raw[i-1]) {
+			if i == 0 || !fullRule(raw[i-1]) || !firstColumn(raw[i-1]) {
 				return "", false
 			}
 			var out []string
@@ -601,8 +607,9 @@ func hasCommand(raw []string) bool {
 // each line of a command.
 func commandLine(l string) bool { return strings.HasPrefix(strings.TrimLeft(l, " "), "│") }
 
-// dashedRule reports whether a raw line is a ╌ rule of Claude Code's own.
-func dashedRule(l string) bool { return strings.HasPrefix(strings.TrimSpace(l), "╌") }
+// dashedRule reports whether a raw line is a ╌ rule of Claude Code's own: in
+// the first column, where nothing inside a prompt is.
+func dashedRule(l string) bool { return strings.HasPrefix(l, "╌") }
 
 // Build parses screen and returns the question for the agent at paneID.
 // seq is the hub's epoch for the agent, which changes with every status

@@ -2,6 +2,7 @@ package push
 
 import (
 	"context"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -63,9 +64,18 @@ func NotifyKeys(q *answer.Question) (allow, deny string, ok bool) {
 	return allow, deny, true
 }
 
-// tooLong reports whether a notification would cut the question's command.
+// maxBodyLines is how many lines of a command a notification surely shows.
+const maxBodyLines = 4
+
+// hidesSome matches a blank line or a long gap, which could push the rest of
+// a command out of sight.
+var hidesSome = regexp.MustCompile(`\n\s*\n|[ \t]{4,}|[^\S \t\n]`)
+
+// tooLong reports whether a notification might not show the question's
+// command whole.
 func tooLong(q *answer.Question) bool {
-	return utf8.RuneCountInString(questionBody(q)) > maxBody
+	body := questionBody(q)
+	return utf8.RuneCountInString(body) > maxBody || strings.Count(body, "\n") >= maxBodyLines || hidesSome.MatchString(body)
 }
 
 func isDigit(k string) bool { return len(k) == 1 && k[0] >= '1' && k[0] <= '9' }

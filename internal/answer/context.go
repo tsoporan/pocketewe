@@ -100,6 +100,11 @@ func trimBlank(lines []string) []string {
 //
 // A digit answers at once. For an edit the change itself is above the
 // prompt, under "• Edited notes.md (+1 -1)".
+//
+// Codex indents the whole prompt, a command's lines included, and starts its
+// own output ("• …") in the first column. So with a line in the first column
+// above the one title, the title is the prompt's own: a command tall enough
+// to push the real one off the screen fills it with indented lines.
 var (
 	codexApproval = regexp.MustCompile(`^  Would you like to .+\?$`)
 	// codexChange is the change's heading, with how many lines it adds and
@@ -114,22 +119,28 @@ const (
 	codexEdit = "Would you like to make the following edits?"
 )
 
+// firstColumn reports whether a line has text in the first column.
+func firstColumn(l string) bool { return strings.TrimSpace(l) != "" && l[0] != ' ' && l[0] != '\t' }
+
 // readCodexApproval fills s from a Codex approval, whose options start right
-// after raw, and reports whether it is one. Codex doesn't mark a command's
-// lines, so a command can print a prompt of its own: like agy's, it is read
-// only when one prompt is on the screen, below its first line, with a command
-// of at most maxCommandLines. Otherwise s is Unread.
+// after raw, and reports whether it is one. s is Unread unless one title is
+// on the screen, under a line of Codex's own.
 func (s *Screen) readCodexApproval(raw []string) bool {
-	title, titles := -1, 0
+	if s.Options[0].Label != "Yes, proceed (y)" {
+		return false
+	}
+	title, titles := 0, 0
 	for i, l := range raw {
 		if codexApproval.MatchString(strings.TrimRight(l, " \t\r")) {
 			title, titles = i, titles+1
 		}
 	}
+	s.Kind, s.Unread = KindPermission, true
 	if titles == 0 {
-		return false
+		s.Prompt = "Waiting for your OK" // its title is off the screen
+		return true
 	}
-	s.Kind, s.Prompt = KindPermission, strings.TrimSpace(raw[title])
+	s.Prompt = strings.TrimSpace(raw[title])
 	for i := range s.Options {
 		o := &s.Options[i]
 		o.Label = codexKey.ReplaceAllString(strings.Join(append([]string{o.Label}, o.Detail...), " "), "")
@@ -143,8 +154,7 @@ func (s *Screen) readCodexApproval(raw []string) bool {
 		}
 	}
 	s.Dialog = append(s.Dialog, s.Prompt)
-	s.Unread = true
-	if titles > 1 || title == 0 || len(details) == 0 || len(details) > maxAbove {
+	if titles != 1 || len(details) == 0 || slices.ContainsFunc(details, firstColumn) || !slices.ContainsFunc(raw[:title], firstColumn) {
 		return true
 	}
 	text := func(lines []string) string {
@@ -157,7 +167,7 @@ func (s *Screen) readCodexApproval(raw []string) bool {
 	switch s.Prompt {
 	case codexRun:
 		i := slices.IndexFunc(details, func(l string) bool { return strings.HasPrefix(l, "  $ ") })
-		if i < 0 || len(details)-i > maxCommandLines {
+		if i < 0 {
 			return true
 		}
 		s.Tool, s.Command = toolCommand, strings.TrimPrefix(text(details[i:]), "$ ")
@@ -170,11 +180,8 @@ func (s *Screen) readCodexApproval(raw []string) bool {
 		}
 		s.Context = text(details) + "\n\n" + text(change)
 		s.Unread = false
-	default:
-		s.Context = text(details)
-		s.Unread = false
 	}
-	return true
+	return true // any other approval is in a layout nobody has read
 }
 
 // codexEdits is the change right above Codex's approval of it. ok is false

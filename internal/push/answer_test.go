@@ -89,6 +89,19 @@ func TestNoAnswerKeys(t *testing.T) {
 	long := bashQuestion()
 	command := "echo " + strings.Repeat("x", maxBody)
 	long.Command = &command
+	for _, c := range []string{"ls\n\n\nrm -rf dist", "ls" + strings.Repeat(" ", 40) + "; rm -rf dist", "a\nb\nc\nd\ne", "ls\r; rm"} {
+		q := bashQuestion()
+		q.Command = &c
+		if _, _, ok := NotifyKeys(q); ok {
+			t.Errorf("%q gets buttons", c)
+		}
+	}
+	short := "cd web &&\nbun test"
+	two := bashQuestion()
+	two.Command = &short
+	if _, _, ok := NotifyKeys(two); !ok {
+		t.Error("a two-line command gets no buttons")
+	}
 	noDeny := bashQuestion()
 	noDeny.Options = noDeny.Options[:2]
 	plain := "Asks you a question · orchard. Tap to answer."
