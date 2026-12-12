@@ -130,10 +130,34 @@ wait:
 		}
 		allow, deny, ok := NotifyKeys(q)
 		if !ok || !act[i] {
+			s.cfg.Logf("push: blocked %s without buttons: %s", j.msg.Tag, noButtonsReason(q, act[i]))
 			continue
 		}
+		s.cfg.Logf("push: blocked %s with buttons, question %s", j.msg.Tag, ShortID(q.ID))
 		j.msg.Answer = &answerKeys{PaneID: j.agent.PaneID, QuestionID: q.ID, Allow: allow, Deny: deny}
 	}
+}
+
+// ShortID is the start of a question id, enough to match a push to a tap in
+// the logs.
+func ShortID(id string) string { return id[:min(len(id), 8)] }
+
+// noButtonsReason says, for the log, why a blocked push has no buttons.
+// Never the command or the prompt.
+func noButtonsReason(q *answer.Question, canAct bool) string {
+	switch {
+	case !canAct:
+		return "this subscriber may not answer"
+	case q == nil:
+		return "no question read"
+	case q.Kind != answer.KindPermission:
+		return "question kind " + string(q.Kind)
+	case q.Command == nil || *q.Command == "":
+		return "a permission without a command"
+	case q.ScreenOnly:
+		return "the session hasn't confirmed the command"
+	}
+	return "its options are not Allow once and Don't allow"
 }
 
 // questionBody is a blocked push's body: the command it wants to run, or

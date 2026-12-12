@@ -501,6 +501,13 @@ func (s *wsHandler) answer(ctx context.Context, a answerArgs) *AckError {
 		return fromHerdr(err)
 	}
 	if q == nil || q.ID != a.questionID {
+		if a.notification {
+			now := "none"
+			if q != nil {
+				now = push.ShortID(q.ID)
+			}
+			log.Printf("server: answer via notification %s: tapped question %q, on screen now %s", a.paneID, push.ShortID(a.questionID), now)
+		}
 		return fail(CodeQuestionChanged, "the question changed")
 	}
 	i := slices.IndexFunc(q.Options, func(o answer.Option) bool { return o.Key == a.option })
@@ -534,6 +541,9 @@ func (s *wsHandler) answer(ctx context.Context, a answerArgs) *AckError {
 		}
 	}
 	if !s.hub.ClaimAnswer(a.paneID, q.ID) {
+		if a.notification {
+			log.Printf("server: answer via notification %s: question %s already claimed", a.paneID, push.ShortID(q.ID))
+		}
 		return fail(CodeQuestionChanged, "the question was already answered")
 	}
 	if opt.Own {
