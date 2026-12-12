@@ -198,9 +198,10 @@ func Parse(text string) Screen {
 		// answer it. The own-answer flow reads the screen itself (OwnBox).
 		return Screen{Kind: KindUnknown}
 	}
-	lines := strings.Split(text, "\n")
-	for i := range lines {
-		lines[i] = clean(lines[i])
+	raw := strings.Split(text, "\n")
+	lines := make([]string, len(raw))
+	for i := range raw {
+		lines[i] = clean(raw[i])
 	}
 
 	var block []RawOption
@@ -267,12 +268,7 @@ func Parse(text string) Screen {
 	}
 	if strings.HasPrefix(s.Prompt, "Do you want to") && strings.HasPrefix(best[0].Label, "Yes") {
 		s.Kind = KindPermission
-		s.readBox(above)
-		if s.Tool == "" && slices.ContainsFunc(lines[:bestFirst], isBashHeader) {
-			// A rule printed by the command ends above early. It's still a
-			// command approval, with no command read.
-			s.Tool = bashTool
-		}
+		s.readBox(raw[:bestFirst], above)
 		if m := editTarget.FindStringSubmatch(s.Prompt); m != nil {
 			s.Target = m[1]
 		}
@@ -422,22 +418,24 @@ func nonBlankAbove(lines []string, i int) []string {
 // bashTool heads Claude Code's command approval.
 const bashTool = "Bash command"
 
-// isBashHeader reports whether a screen line is that header.
-func isBashHeader(l string) bool {
-	tool, _, _ := strings.Cut(strings.Trim(l, " \t\r│"), " · ")
-	return tool == bashTool
-}
-
-// readBox finds the permission header and, for Bash, the command under it.
-// above is nearest first, so the header is the furthest one.
-func (s *Screen) readBox(above []string) {
-	for i := len(above) - 1; i >= 1; i-- {
-		tool, _, _ := strings.Cut(above[i], " · ")
+// readBox finds what a Claude Code permission is for: a command, and which,
+// or a file. raw is the screen above the options; above is nonBlankAbove's.
+func (s *Screen) readBox(raw, above []string) {
+	if cmd, ok := bashCommand(raw); ok {
+		s.Tool, s.Command = bashTool, cmd
+		return
+	}
+	// Still a command's approval when its header is on the screen, or when
+	// a command's lines end right above the prompt with the header scrolled
+	// off. Build then offers no buttons.
+	if slices.ContainsFunc(raw, func(l string) bool { return isBashHeader(clean(l)) }) ||
+		s.Prompt == "Do you want to proceed?" && hasCommand(raw) {
+		s.Tool = bashTool
+		return
+	}
+	for _, l := range slices.Backward(above) {
+		tool, _, _ := strings.Cut(l, " · ")
 		switch tool {
-		case bashTool:
-			s.Tool = tool
-			s.Command = bashCommand(above[1:i])
-			return
 		case "Edit file", "Write file", "Create file":
 			s.Tool = tool
 			return
@@ -445,26 +443,85 @@ func (s *Screen) readBox(above []string) {
 	}
 }
 
-// bashCommand picks the command out of the lines between the header and the
-// prompt (nearest the prompt first). Between two ╌ rules, it is every line
-// there, joined as shown; otherwise it is the line right under the header.
-func bashCommand(between []string) string {
-	var rules []int
-	for i, l := range between {
-		if strings.HasPrefix(l, "╌") {
-			rules = append(rules, i)
+// isBashHeader reports whether a line reads "Bash command", alone or before
+// a title ("Bash command · Run the tests").
+func isBashHeader(l string) bool {
+	tool, _, _ := strings.Cut(strings.TrimSpace(l), " · ")
+	return tool == bashTool
+}
+
+// bashCommand reads the command of Claude Code's approval from the raw
+// screen above the options:
+//
+//	────────
+//	 Bash command · Rebuild the bundle
+//	 What it does
+//	╌╌╌╌╌╌╌╌
+//	 │ rm -rf dist &&
+//	 │ bun run build
+//	╌╌╌╌╌╌╌╌
+//	 A note
+//	 Do you want to proceed?
+//
+// Claude Code puts a │ before every line of the command, and none before its
+// own header and rules. So a header or a rule without one isn't the
+// command's, and nothing a command prints can pass for the frame or cut the
+// command short. ok is false unless the whole frame is on the screen.
+func bashCommand(raw []string) (cmd string, ok bool) {
+	first, end := commandSpan(raw)
+	if first < 1 || !dashedRule(raw[first-1]) {
+		return "", false
+	}
+	for i := first - 2; i >= 0; i-- {
+		switch l := raw[i]; {
+		case isBashHeader(l):
+			var out []string
+			for _, c := range raw[first:end] {
+				if c = strings.TrimSpace(clean(c)); c != "" {
+					out = append(out, c)
+				}
+			}
+			return strings.Join(out, "\n"), len(out) > 0
+		case commandLine(l), dashedRule(l), fullRule(l):
+			return "", false
 		}
 	}
-	if len(rules) >= 2 {
-		lines := slices.Clone(between[rules[len(rules)-2]+1 : rules[len(rules)-1]])
-		slices.Reverse(lines)
-		return strings.Join(lines, "\n")
-	}
-	if len(between) > 0 {
-		return between[len(between)-1]
-	}
-	return ""
+	return "", false
 }
+
+// commandSpan is where the command's lines are in raw, as raw[first:end]:
+// the run of │ lines that ends at the dashed rule nearest the prompt. It is
+// empty when the nearest frame holds no command.
+func commandSpan(raw []string) (first, end int) {
+	end = len(raw) - 1
+	for end >= 0 && !dashedRule(raw[end]) {
+		if commandLine(raw[end]) {
+			return 0, 0
+		}
+		end--
+	}
+	if end < 0 {
+		return 0, 0
+	}
+	first = end
+	for first > 0 && commandLine(raw[first-1]) {
+		first--
+	}
+	return first, end
+}
+
+// hasCommand reports whether a command's lines end above the prompt.
+func hasCommand(raw []string) bool {
+	first, end := commandSpan(raw)
+	return end > first
+}
+
+// commandLine reports whether a raw line has the │ Claude Code puts before
+// each line of a command.
+func commandLine(l string) bool { return strings.HasPrefix(strings.TrimLeft(l, " "), "│") }
+
+// dashedRule reports whether a raw line is a ╌ rule of Claude Code's own.
+func dashedRule(l string) bool { return strings.HasPrefix(strings.TrimSpace(l), "╌") }
 
 // Build parses screen and returns the question for the agent at paneID.
 // seq is the hub's epoch for the agent, which changes with every status
