@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
-import { defineConfig } from "vite";
+import { type Plugin, defineConfig } from "vite";
 
 // Settings → About shows the commit the bundle was built from; the binary embeds the same bundle.
 function version(): string {
@@ -11,8 +11,19 @@ function version(): string {
   }
 }
 
+// The service worker is a classic script: one import in it and the browser
+// refuses the whole file, and notifications stop. A module it shares with the
+// app does that, so the build fails instead.
+const oneFileWorker: Plugin = {
+  name: "one-file-worker",
+  generateBundle(_, bundle) {
+    const sw = bundle["sw.js"];
+    if (sw?.type === "chunk" && sw.imports.length) this.error(`sw.js imports ${sw.imports.join(", ")}; it can't share a module with the app`);
+  },
+};
+
 export default defineConfig({
-  plugins: [svelte()],
+  plugins: [svelte(), oneFileWorker],
   define: {
     __APP_VERSION__: JSON.stringify(version()),
   },
