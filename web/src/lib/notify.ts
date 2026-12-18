@@ -188,6 +188,9 @@ export function answeredAction(choice: AnswerChoice, outcome: AnswerOutcome, dat
   } else if (outcome === "question_changed") {
     title = "Didn’t send: the question changed";
     body = `${name} is asking something new. Tap to see it.`;
+  } else if (outcome === "not_taken") {
+    title = `It didn’t take the answer · ${name}`;
+    body = "It’s still asking. Tap to answer in the app.";
   } else if (outcome === null) {
     // No reply: the request may never have arrived, or the reply was lost after the digit went.
     title = `No reply from ${host}`;

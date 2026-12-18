@@ -118,7 +118,7 @@ func answerStatus(e *AckError) int {
 		return http.StatusOK
 	}
 	switch e.Code {
-	case CodeQuestionChanged, CodeAgentBlocked:
+	case CodeQuestionChanged, CodeAgentBlocked, CodeNotTaken:
 		return http.StatusConflict
 	case CodeForbidden, CodeReadOnly:
 		return http.StatusForbidden

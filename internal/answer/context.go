@@ -71,7 +71,8 @@ func claudePrompt(raw []string) (f claudeFrame, ok bool) {
 	if top < 0 || !fullRule(raw[top]) || top+1 >= prompt {
 		return f, false
 	}
-	f.header, _, _ = strings.Cut(strings.TrimSpace(raw[top+1]), " · ")
+	header, _, _ := readHeader(strings.TrimSpace(raw[top+1]))
+	f.header, _, _ = strings.Cut(header, " · ")
 	switch len(dashes) {
 	case 0:
 		f.about = raw[top+2 : prompt]

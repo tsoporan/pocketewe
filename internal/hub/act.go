@@ -40,34 +40,71 @@ func (h *Hub) Blocked(paneID string) bool {
 // still shows a dialog (see answer.DialogOpen) has one too. It returns nil
 // when the agent has none, and ErrNotFound for an unknown pane.
 func (h *Hub) Question(ctx context.Context, paneID string) (*answer.Question, error) {
+	q, _, err := h.readQuestion(ctx, paneID)
+	return q, err
+}
+
+// StillAsks re-reads the pane's screen and reports whether q, as Question
+// returned it, is still up there. It errs on true when the agent changed
+// during the read, so the caller looks again.
+func (h *Hub) StillAsks(ctx context.Context, paneID string, q *answer.Question) (bool, error) {
+	now, moved, err := h.readQuestion(ctx, paneID)
+	if err != nil || moved {
+		return true, err
+	}
+	return now != nil && now.Prompt == q.Prompt && now.Seen.Equal(q.Seen), nil
+}
+
+// sighting is a prompt on a pane's screen and when the hub first saw it.
+type sighting struct {
+	prompt string
+	at     time.Time
+}
+
+// sightLocked sets q.Seen. The same prompt after a status change is a new one.
+// Callers hold h.mu.
+func (h *Hub) sightLocked(r *record, q *answer.Question) {
+	id := r.raw.PaneID
+	s, ok := h.sighted[id]
+	if !ok || s.prompt != q.Prompt || r.seenChange && s.at.Before(r.changedAt) {
+		s = sighting{prompt: q.Prompt, at: h.now()}
+		h.sighted[id] = s
+	}
+	q.Seen = s.at
+}
+
+// readQuestion is Question; moved is set when the agent changed during the
+// read, so there is no telling.
+func (h *Hub) readQuestion(ctx context.Context, paneID string) (q *answer.Question, moved bool, err error) {
 	h.mu.Lock()
 	r := h.records[paneID]
 	if r == nil {
 		h.mu.Unlock()
-		return nil, ErrNotFound
+		return nil, false, ErrNotFound
 	}
 	a, epoch := r.raw, r.epoch
 	h.mu.Unlock()
 	switch a.AgentStatus {
 	case herdr.StatusBlocked, herdr.StatusIdle, herdr.StatusDone:
 	default:
-		return nil, nil
+		return nil, false, nil
 	}
 	snap := h.readTranscript(a)
 	res, err := h.client.Read(ctx, paneID, herdr.SourceVisible, 0)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if a.AgentStatus != herdr.StatusBlocked && !answer.DialogOpen(res.Text) {
-		return nil, nil
+		return nil, false, nil
 	}
+	q = question(a, epoch, res.Text, snap)
 	h.mu.Lock()
-	changed := h.records[paneID] != r || r.epoch != epoch
-	h.mu.Unlock()
-	if changed {
-		return nil, nil
+	defer h.mu.Unlock()
+	if h.records[paneID] != r || r.epoch != epoch {
+		return nil, true, nil
 	}
-	return question(a, epoch, res.Text, snap), nil
+	h.sightLocked(r, q)
+	return q, false, nil
 }
 
 // claimFor is how long an answered question stays claimed. Right after the

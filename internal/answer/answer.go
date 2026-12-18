@@ -41,6 +41,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -108,6 +109,12 @@ type Question struct {
 	// digit is sent: Codex's question queued under its work (shift+left).
 	// The digit goes only once the screen shows it (Opened).
 	Open []string `json:"-"`
+	// Prompt is the ID without the hub's epoch: what the screen shows, the
+	// same however often the hub re-lists. Seen is when the hub first saw it
+	// there since the agent's status last changed. Together they tell whether
+	// an answered prompt is still up.
+	Prompt string    `json:"-"`
+	Seen   time.Time `json:"-"`
 }
 
 // Pending is what the transcript knows about the call waiting on the user.
@@ -149,6 +156,10 @@ type Screen struct {
 	Steps   []Step       // an AskUserQuestion's tab row
 	Review  []ReviewItem // set on its review step
 	Own     string       // the key of its "Type something." row
+	// Pos and Of are the prompt's place among those waiting in the same pane,
+	// as when several subagents ask at once ("2 of 3"); 1 and 1 without a
+	// counter.
+	Pos, Of int
 }
 
 var (
@@ -265,10 +276,13 @@ func Parse(text string) Screen {
 	if best == nil || nonBlank(lines[bestEnd+1:]) > maxAfterOptions {
 		return Screen{Kind: KindUnknown}
 	}
-	s := Screen{Kind: KindAsk, Options: best}
+	s := Screen{Kind: KindAsk, Options: best, Pos: 1, Of: 1}
 	above := nonBlankAbove(lines, bestFirst)
 	s.Dialog = slices.Clone(above)
 	slices.Reverse(s.Dialog)
+	if len(s.Dialog) > 0 {
+		s.Dialog[0], s.Pos, s.Of = readHeader(s.Dialog[0])
+	}
 	if len(above) > 0 {
 		s.Prompt = above[0]
 	}
@@ -310,6 +324,30 @@ func Parse(text string) Screen {
 		s.Unread = approves.MatchString(best[0].Label)
 	}
 	return s
+}
+
+// headerRight is what Claude Code puts at the right of a prompt's header: a
+// key hint and, while several prompts wait, the counter. Read on 2026-12-18 in
+// 2.1.351:
+//
+//	Bash command · from the general-purpose agent      ctrl+x r to report unwanted prompt · 1 of 2
+//	Bash command · from the "offline-mode" workflow                                         2 of 2
+var headerRight = regexp.MustCompile(`^(.+?)(?:\s{2,}ctrl\+x r to .+?)?(?:(?:\s{2,}|\s·\s)([1-9]\d*) of ([1-9]\d*))?$`)
+
+// readHeader splits a prompt's header from what's at its right. The counter
+// must not count as part of the prompt: "1 of 2" becomes "1 of 3" when one
+// more agent asks, with the same prompt still up.
+func readHeader(l string) (header string, pos, of int) {
+	m := headerRight.FindStringSubmatch(l)
+	if m == nil {
+		return l, 1, 1
+	}
+	pos, _ = strconv.Atoi(m[2])
+	of, _ = strconv.Atoi(m[3])
+	if pos < 1 || of < pos {
+		return m[1], 1, 1
+	}
+	return m[1], pos, of
 }
 
 // paragraphAbove joins the lines right above line i, up to a blank one.
@@ -555,6 +593,7 @@ func Build(paneID string, seq uint64, screen string, p Pending) Question {
 	q := Question{
 		Open:    open,
 		ID:      ID(paneID, seq, s),
+		Prompt:  ID(paneID, 0, s),
 		Kind:    s.Kind,
 		Where:   p.Cwd,
 		Options: []Option{},
@@ -698,10 +737,12 @@ func plainPermission(o *Option, bash, edit bool) {
 // prompt) and the options. So two prompts with the same options, such as two
 // edit permissions for different files, get different ids. seq, the hub's
 // epoch for the agent, makes a second, identical prompt a new question, so a
-// double tap can't answer it. The ❯ position and the transcript are left
-// out, so re-reading an unchanged prompt gives the same id.
+// double tap can't answer it. So does its place among the prompts waiting in
+// the pane, which is all that tells two agents' identical asks apart on
+// screen; how many wait is left out. The ❯ position and the transcript are
+// left out too, so re-reading an unchanged prompt gives the same id.
 func ID(paneID string, seq uint64, s Screen) string {
-	parts := []any{paneID, seq, s.Kind, s.Tool, s.Prompt, s.Target, s.Command, s.Context, s.Dialog}
+	parts := []any{paneID, seq, s.Kind, s.Tool, s.Prompt, s.Target, s.Command, s.Context, s.Dialog, s.Pos}
 	for _, o := range s.Options {
 		parts = append(parts, o.Key, o.Label, o.Detail)
 	}

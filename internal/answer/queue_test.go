@@ -1,0 +1,62 @@
+package answer
+
+import (
+	"os"
+	"strings"
+	"testing"
+)
+
+func readScreen(t *testing.T, name string) string {
+	t.Helper()
+	b, err := os.ReadFile("testdata/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// Several subagents ask at once: the prompt says which of them is up. One
+// more joining leaves the prompt the same question; the next one taking its
+// place, even for the same command, is another.
+func TestQueuedPrompts(t *testing.T) {
+	screen := readScreen(t, "claude-bash-queued.txt")
+	s := Parse(screen)
+	if s.Tool != bashTool || s.Command != "mkdir -p cache" || s.Pos != 1 || s.Of != 2 || s.Unread {
+		t.Fatalf("screen %+v", s)
+	}
+	id := func(screen string) string { return Build("p", 7, screen, Pending{}).ID }
+	if id(strings.Replace(screen, "1 of 2", "1 of 3", 1)) != id(screen) {
+		t.Error("another ask joining changed the id")
+	}
+	const right = "ctrl+x r to report unwanted prompt · 1 of 2"
+	if id(strings.Replace(screen, right, "", 1)) != id(screen) {
+		t.Error("the first ask's id changed when a second joined")
+	}
+	if id(strings.Replace(screen, "1 of 2", "2 of 2", 1)) == id(screen) {
+		t.Error("the next ask for the same command kept the id")
+	}
+	if a, b := Build("p", 7, screen, Pending{}), Build("p", 8, screen, Pending{}); a.ID == b.ID || a.Prompt != b.Prompt {
+		t.Error("Prompt must leave out the epoch, and ID must not")
+	}
+}
+
+func TestReadHeader(t *testing.T) {
+	gap := strings.Repeat(" ", 40)
+	for _, c := range []struct {
+		line, header string
+		pos, of      int
+	}{
+		{"Bash command", "Bash command", 1, 1},
+		{"Bash command · Clean and rebuild", "Bash command · Clean and rebuild", 1, 1},
+		{"Bash command" + gap + "ctrl+x r to report unwanted prompt", "Bash command", 1, 1},
+		{"Bash command · from the general-purpose agent" + gap + "ctrl+x r to report unwanted prompt · 2 of 3", "Bash command · from the general-purpose agent", 2, 3},
+		{`Edit file · from the "offline-mode" workflow` + gap + "3 of 12", `Edit file · from the "offline-mode" workflow`, 3, 12},
+		{"Ask  Fruit ✔   Drink   Submit", "Ask  Fruit ✔   Drink   Submit", 1, 1},
+		{"Ask  Fruit ✔   Drink   Submit" + gap + "1 of 2", "Ask  Fruit ✔   Drink   Submit", 1, 2},
+		{"Delete 3 of 5 tables?", "Delete 3 of 5 tables?", 1, 1},
+	} {
+		if h, pos, of := readHeader(c.line); h != c.header || pos != c.pos || of != c.of {
+			t.Errorf("%q: %q %d of %d", c.line, h, pos, of)
+		}
+	}
+}

@@ -323,6 +323,9 @@ func (h *Hub) pollDetail(ctx context.Context, paneID string, pw *paneWatch) {
 		pw.wakeDetail() // the status changed while reading: start over
 		return
 	}
+	if q != nil {
+		h.sightLocked(r, q)
+	}
 	if h.applyTranscriptLocked(paneID, snap) {
 		h.publish()
 	}

@@ -227,6 +227,12 @@ describe("answeredAction", () => {
     );
   });
 
+  test("the agent ignored the digit", () => {
+    expect(answeredAction("allow", "not_taken", data, "agent-w1:p2", "studio")).toEqual(
+      replaced("It didn’t take the answer · Refactor auth middleware", "It’s still asking. Tap to answer in the app."),
+    );
+  });
+
   test("no reply says it may not have been sent", () => {
     expect(answeredAction("deny", null, data, "agent-w1:p2", "studio")).toEqual(
       replaced("No reply from studio", "It may not have been sent. Check Tailscale is on, then tap to see the agent."),

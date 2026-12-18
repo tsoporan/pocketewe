@@ -180,6 +180,7 @@ export type AckErrorCode =
   | "agent_blocked"
   | "question_changed"
   | "still_blocked"
+  | "not_taken"
   | "stopped"
   | "read_only"
   | "forbidden"

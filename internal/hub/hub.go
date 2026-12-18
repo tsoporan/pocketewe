@@ -211,7 +211,8 @@ type Hub struct {
 	workspaces map[string]Workspace
 	subs       map[*Subscription]struct{}
 	watched    map[string]*paneWatch
-	answered   map[string]claim // pane → the last question answered
+	answered   map[string]claim    // pane → the last question answered
+	sighted    map[string]sighting // pane → the prompt on its screen
 	online     bool
 	keyExpiry  *time.Time // the node key's; nil when expiry is off
 	expiry     *Expiry    // last published
@@ -266,6 +267,7 @@ func New(client *herdr.Client, host string, transcripts *transcript.Reader) *Hub
 		subs:        map[*Subscription]struct{}{},
 		watched:     map[string]*paneWatch{},
 		answered:    map[string]claim{},
+		sighted:     map[string]sighting{},
 		epoch:       rand.Uint64(),
 		changed:     make(chan struct{}),
 		kick:        make(chan struct{}, 1),

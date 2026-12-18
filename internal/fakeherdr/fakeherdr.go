@@ -88,6 +88,7 @@ type Server struct {
 	screens    map[string]string        // SetScreen overrides, by pane id
 	fullScreen map[string]time.Duration // SetFullScreen panes: how long a scrollback read scrolls
 	sticky     map[string]bool          // KeepBlocked panes: a digit doesn't unblock them
+	queued     map[string]*promptQueue  // SetPrompts panes
 	inputs     []Input
 	onInput    func(Input)
 	turn       time.Duration // SetTurn; 0: a prompted agent works until SetStatus
@@ -136,6 +137,7 @@ func Listen(socketPath string, fx Fixture) (*Server, error) {
 		screens:    map[string]string{},
 		fullScreen: map[string]time.Duration{},
 		sticky:     map[string]bool{},
+		queued:     map[string]*promptQueue{},
 
 		outcomes:   map[string]StartOutcome{},
 		startDelay: defaultStartDelay,
@@ -418,6 +420,7 @@ func (s *Server) SetStatus(paneID string, status herdr.Status) error {
 func (s *Server) setStatus(a *herdr.Agent, status herdr.Status) {
 	delete(s.screens, a.PaneID)
 	delete(s.asks, a.PaneID)
+	delete(s.queued, a.PaneID)
 	s.seq++
 	a.AgentStatus = status
 	a.StateChangeSeq = s.seq

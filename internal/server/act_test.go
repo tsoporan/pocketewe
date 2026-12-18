@@ -409,15 +409,65 @@ func TestQuestionChangedSameOptions(t *testing.T) {
 func TestDenyStillBlocked(t *testing.T) {
 	t.Cleanup(server.SetDenyWait(300 * time.Millisecond))
 	e := start(t)
-	if err := e.fake.KeepBlocked("w1:p1"); err != nil {
-		t.Fatal(err)
-	}
+	twoPrompts(t, e, 0)
 	c, d := watch(t, e, "w1:p1")
 	send(t, c, map[string]string{"id": "a1", "type": "answer", "pane_id": "w1:p1", "question_id": d.Question.ID, "option": "3", "note": "Use bun run clean instead"})
 	wantCode(t, ack(t, c, "a1"), server.CodeStillBlocked)
 	got := inputs(e.fake, "w1:p1")
 	if len(got) != 1 || got[0].Method != "agent.send_keys" || !slices.Equal(got[0].Keys, []string{"3"}) {
 		t.Fatalf("inputs %+v", got)
+	}
+}
+
+// twoPrompts puts two subagents' asks for the same command in w1:p1, which
+// ignores a digit sent within guard of a prompt appearing.
+func twoPrompts(t *testing.T, e env, guard time.Duration) {
+	t.Helper()
+	b, err := os.ReadFile("../answer/testdata/claude-bash-queued.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := string(b)
+	if err := e.fake.SetPrompts("w1:p1", guard, first, strings.Replace(first, "1 of 2", "2 of 2", 1)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The second of two identical asks comes up the moment the first is answered,
+// with no status change, and ignores a digit for half a second. Answered at
+// once, both answers must count.
+func TestAnswerQueuedPrompts(t *testing.T) {
+	e := start(t)
+	twoPrompts(t, e, 500*time.Millisecond)
+	c, d := watch(t, e, "w1:p1")
+	send(t, c, map[string]string{"id": "a1", "type": "answer", "pane_id": "w1:p1", "question_id": d.Question.ID, "option": "1"})
+	if a := ack(t, c, "a1"); !a.OK {
+		t.Fatalf("first answer: %+v", a)
+	}
+	next := waitFor(t, c, "detail", func(n hub.Detail) bool { return n.Question != nil && n.Question.ID != d.Question.ID })
+	send(t, c, map[string]string{"id": "a2", "type": "answer", "pane_id": "w1:p1", "question_id": next.Question.ID, "option": "3"})
+	ackThenWorking(t, c, "a2", "w1:p1")
+	got := inputs(e.fake, "w1:p1")
+	if len(got) != 2 || !slices.Equal(got[0].Keys, []string{"1"}) || !slices.Equal(got[1].Keys, []string{"3"}) {
+		t.Fatalf("inputs %+v", got)
+	}
+}
+
+// A digit the agent ignored is not an answer: the app hears so, the digit
+// isn't sent again by itself, and the question can be tapped again.
+func TestAnswerNotTaken(t *testing.T) {
+	t.Cleanup(server.SetTakenWait(300 * time.Millisecond))
+	e := start(t)
+	if err := e.fake.KeepBlocked("w1:p1"); err != nil {
+		t.Fatal(err)
+	}
+	c, d := watch(t, e, "w1:p1")
+	for i, id := range []string{"a1", "a2"} {
+		send(t, c, map[string]string{"id": id, "type": "answer", "pane_id": "w1:p1", "question_id": d.Question.ID, "option": "1"})
+		wantCode(t, ack(t, c, id), server.CodeNotTaken)
+		if got := inputs(e.fake, "w1:p1"); len(got) != i+1 {
+			t.Fatalf("after tap %d: inputs %+v", i+1, got)
+		}
 	}
 }
 
@@ -452,9 +502,7 @@ func TestShutdownWaitsForRequests(t *testing.T) {
 	e := start(t)
 	idle := dial(t, e)
 	read[hub.Snapshot](t, idle)
-	if err := e.fake.KeepBlocked("w1:p1"); err != nil {
-		t.Fatal(err)
-	}
+	twoPrompts(t, e, 0)
 	c, d := watch(t, e, "w1:p1")
 	send(t, c, map[string]string{"id": "a1", "type": "answer", "pane_id": "w1:p1", "question_id": d.Question.ID, "option": "3", "note": "Use bun run clean instead"})
 	for deadline := time.Now().Add(5 * time.Second); len(inputs(e.fake, "w1:p1")) == 0; {

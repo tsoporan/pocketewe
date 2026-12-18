@@ -144,8 +144,33 @@ func (s *Server) KeepBlocked(paneID string) error {
 	return nil
 }
 
+// promptQueue is several prompts waiting in one pane, the first on screen.
+type promptQueue struct {
+	screens []string
+	guard   time.Duration // a digit this soon after a prompt appears is ignored
+	since   time.Time     // when the first appeared
+}
+
+// SetPrompts puts several prompts in a blocked pane, as when Claude Code's
+// subagents ask at once (read in 2.1.351 on 2026-12-18): a digit answers the
+// one on screen and the next takes its place, with no status change and the
+// same state_change_seq; the last one's digit sets the agent working. A digit
+// sent within guard of a prompt appearing is ignored.
+func (s *Server) SetPrompts(paneID string, guard time.Duration, screens ...string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.agent(paneID); err != nil {
+		return err
+	}
+	s.queued[paneID] = &promptQueue{screens: screens, guard: guard, since: time.Now()}
+	return nil
+}
+
 // screen returns the text agent.read shows for a. Callers hold s.mu.
 func (s *Server) screen(a *herdr.Agent) string {
+	if q := s.queued[a.PaneID]; q != nil {
+		return q.screens[0]
+	}
 	if text, ok := s.screens[a.PaneID]; ok {
 		return text
 	}
@@ -340,7 +365,12 @@ func (s *Server) sendKeys(raw json.RawMessage) (any, *errorBody) {
 	for _, k := range p.Keys {
 		isDigit := len(k) == 1 && k[0] >= '0' && k[0] <= '9'
 		stop := k == "esc" || k == "escape" || k == "ctrl+c"
+		queue := s.queued[a.PaneID]
 		switch {
+		case queue != nil && isDigit && time.Since(queue.since) < queue.guard:
+		case queue != nil && isDigit && len(queue.screens) > 1:
+			queue.screens, queue.since = queue.screens[1:], time.Now()
+			a.Revision++
 		case a.AgentStatus == herdr.StatusBlocked && isDigit && !s.sticky[a.PaneID]:
 			s.setStatus(a, herdr.StatusWorking)
 		case stop && (a.AgentStatus == herdr.StatusBlocked || a.AgentStatus == herdr.StatusWorking):

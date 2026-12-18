@@ -108,7 +108,7 @@ func New(h *hub.Hub, static fs.FS, cfg Config) (*Server, error) {
 	reqs := newRequests()
 	mux := http.NewServeMux()
 	build := bundleID(static)
-	ws := &wsHandler{build: build, owner: cfg.Owner, shipped: cfg.Shipped, hub: h, origins: cfg.Origins, input: cfg.Input, audit: cfg.Audit, push: cfg.Push, queue: cfg.Queue, starts: cfg.Starts, uploads: cfg.Uploads, usage: cfg.Usage, denyWait: denyWait, requests: reqs}
+	ws := &wsHandler{build: build, owner: cfg.Owner, shipped: cfg.Shipped, hub: h, origins: cfg.Origins, input: cfg.Input, audit: cfg.Audit, push: cfg.Push, queue: cfg.Queue, starts: cfg.Starts, uploads: cfg.Uploads, usage: cfg.Usage, denyWait: denyWait, takenWait: takenWait, requests: reqs}
 	mux.Handle("GET /ws", ws)
 	// The notification's answer checks its own, stricter origin (api.go).
 	mux.HandleFunc("POST /api/answer", ws.answerHTTP)

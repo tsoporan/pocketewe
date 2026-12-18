@@ -40,6 +40,15 @@ const (
 // each handler; tests shorten it through export_test.go.
 var denyWait = 5 * time.Second
 
+// promptHold is how long a prompt must have been on screen before a digit is
+// sent: Claude Code ignores one sent as a prompt appears, as when the next of
+// several subagents' asks takes the place of the one just answered (2.1.351 on
+// 2026-12-18: ignored at about 0 ms, taken from 500 ms on). takenWait is how
+// long the answered prompt then has to leave the screen.
+const promptHold = 700 * time.Millisecond
+
+var takenWait = 3 * time.Second
+
 // Ack error codes.
 const (
 	CodeAgentBlocked    = "agent_blocked"    // a prompt to an agent waiting on a question
@@ -63,6 +72,7 @@ const (
 	CodeTooLong         = "too_long"         // start with a task over 4000 bytes
 	CodeUploadFailed    = "upload_failed"    // an image couldn't be saved
 	CodeNotSaved        = "not_saved"        // feedback couldn't be written
+	CodeNotTaken        = "not_taken"        // the digit went, but the prompt is still up
 	CodeStopped         = "stopped"          // an own answer stopped part way: the screen wasn't as the next step expected
 )
 
@@ -141,20 +151,21 @@ func fail(code, format string, args ...any) *AckError {
 }
 
 type wsHandler struct {
-	build    string // bundleID of the embedded app
-	owner    int64  // the node owner's user ID; 0 when the node is tagged
-	hub      *hub.Hub
-	origins  []string
-	input    *herdr.Client // nil: read-only
-	audit    *audit.Log
-	push     *push.Service   // nil: push is off
-	queue    *queue.Queue    // nil: the queue is off
-	starts   *start.Runner   // nil: starting agents is off
-	uploads  *upload.Store   // nil: images are off
-	usage    *usage.Log      // nil: the usage log and feedback are off
-	shipped  *shipped.Client // nil: no Shipped tab
-	denyWait time.Duration
-	requests *requests
+	build     string // bundleID of the embedded app
+	owner     int64  // the node owner's user ID; 0 when the node is tagged
+	hub       *hub.Hub
+	origins   []string
+	input     *herdr.Client // nil: read-only
+	audit     *audit.Log
+	push      *push.Service   // nil: push is off
+	queue     *queue.Queue    // nil: the queue is off
+	starts    *start.Runner   // nil: starting agents is off
+	uploads   *upload.Store   // nil: images are off
+	usage     *usage.Log      // nil: the usage log and feedback are off
+	shipped   *shipped.Client // nil: no Shipped tab
+	denyWait  time.Duration
+	takenWait time.Duration
+	requests  *requests
 }
 
 // requests counts the app requests running across all sockets, so shutdown
@@ -547,7 +558,9 @@ type answerArgs struct {
 
 // answer sends an option's digit, but only if the question the app showed is
 // still the one on screen: it re-reads and re-parses the screen and compares
-// ids. With a note (for a "tell it what to do instead" option) it then waits
+// ids. It succeeds only once the prompt has left the screen: a digit herdr
+// took isn't always one the agent took. With a note (for a "tell it what to do
+// instead" option) it then waits
 // for the agent to leave blocked and sends the note as a prompt; herdr
 // refuses a prompt while it is still blocked, so the note can't land in the
 // wrong UI. The caller has checked the role, read-only and the pane.
@@ -605,6 +618,10 @@ func (s *wsHandler) answer(ctx context.Context, a answerArgs) *AckError {
 		}
 		return fail(CodeQuestionChanged, "the question was already answered")
 	}
+	if e := s.hold(ctx, a.paneID, q); e != nil {
+		s.hub.ReleaseAnswer(a.paneID, q.ID) // nothing was sent
+		return e
+	}
 	if opt.Own {
 		return s.ownAnswer(ctx, a.paneID, q.ID, opt.Key, note)
 	}
@@ -630,6 +647,10 @@ func (s *wsHandler) answer(ctx context.Context, a answerArgs) *AckError {
 		}
 		return fromHerdr(err)
 	}
+	if !s.taken(ctx, a.paneID, q) {
+		s.hub.ReleaseAnswer(a.paneID, q.ID) // so it can be tapped again
+		return fail(CodeNotTaken, "the agent didn't take the answer; its prompt is still up")
+	}
 	if note == "" {
 		return nil
 	}
@@ -646,6 +667,45 @@ func (s *wsHandler) answer(ctx context.Context, a answerArgs) *AckError {
 		return e
 	}
 	return nil
+}
+
+// hold waits until q has been on screen for promptHold, and checks it is still
+// there. A prompt someone has read before tapping has been up long enough.
+func (s *wsHandler) hold(ctx context.Context, paneID string, q *answer.Question) *AckError {
+	wait := promptHold - time.Since(q.Seen)
+	if wait <= 0 {
+		return nil
+	}
+	select {
+	case <-ctx.Done():
+		return fail(CodeHerdrError, "%v", ctx.Err())
+	case <-time.After(wait):
+	}
+	if up, err := s.hub.StillAsks(ctx, paneID, q); err != nil {
+		return fromHerdr(err)
+	} else if !up {
+		return fail(CodeQuestionChanged, "the question changed")
+	}
+	return nil
+}
+
+// taken reports whether the answered q left the pane's screen within
+// takenWait. It never sends the digit again: another agent's ask for the same
+// thing can look the same, and would be answered unseen.
+func (s *wsHandler) taken(ctx context.Context, paneID string, q *answer.Question) bool {
+	ctx, cancel := context.WithTimeout(ctx, s.takenWait)
+	defer cancel()
+	for {
+		up, err := s.hub.StillAsks(ctx, paneID, q)
+		if errors.Is(err, hub.ErrNotFound) || err == nil && !up {
+			return true
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(ownPoll):
+		}
+	}
 }
 
 // ownAnswer types an own answer into AskUserQuestion's "Type something."

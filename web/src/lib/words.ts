@@ -112,6 +112,8 @@ export function errorText(error: RequestError): string {
       return "The question changed on the desktop. Here's the new one.";
     case "still_blocked":
       return "It's still waiting on the desktop, so your note wasn't sent.";
+    case "not_taken":
+      return "The agent didn't take that answer. It's still asking, so try again.";
     case "stopped":
       // The server's message says how far it got (the box may hold the text).
       return `Stopped: ${error.message || "the agent's screen changed, so nothing more was sent"}.`;

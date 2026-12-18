@@ -72,6 +72,7 @@ test("errorText", () => {
   expect(errorText({ code: "question_changed", message: "x" })).toBe(
     "The question changed on the desktop. Here's the new one.",
   );
+  expect(errorText({ code: "not_taken", message: "x" })).toContain("still asking");
   expect(errorText({ code: "read_only", message: "" })).toBe("This server is read-only, so nothing was sent.");
   expect(errorText({ code: "forbidden", message: "" })).toBe("You can view this agent but not control it.");
   expect(errorText({ code: "disconnected", message: "" })).toBe("Not sent: no connection right now.");
