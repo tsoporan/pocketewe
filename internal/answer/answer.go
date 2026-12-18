@@ -74,6 +74,9 @@ type Asker struct {
 	// own description.
 	Why   string `json:"why,omitempty"`
 	About string `json:"about,omitempty"`
+	// Said is the last thing it said this turn, when there is no Why: work
+	// came between, or its newest words aren't recorded yet.
+	Said string `json:"said,omitempty"`
 	// More is how many other prompts wait in the same pane behind this one.
 	More int `json:"more,omitempty"`
 }
@@ -299,14 +302,23 @@ func SameCommand(screen, exact string) bool {
 		rows[i] = strings.TrimSpace(rows[i])
 		full = max(full, utf8.RuneCountInString(rows[i]))
 	}
+	broke := false // a line break of exact's own was taken since the last word
 	for i, row := range rows {
 		if i > 0 {
 			trimmed := strings.TrimLeft(rest, " \t\r\n")
-			if trimmed == rest && utf8.RuneCountInString(rows[i-1]) < full {
+			if trimmed == rest && !broke && utf8.RuneCountInString(rows[i-1]) < full {
 				return false // the screen broke the line where exact goes on
 			}
+			broke = broke || strings.Contains(rest[:len(rest)-len(trimmed)], "\n")
 			rest = trimmed
 		}
+		if row == "" {
+			if !broke {
+				return false // a blank row is never the screen's doing
+			}
+			continue
+		}
+		broke = false
 		for _, word := range strings.Fields(row) {
 			// Between two words of a row both have space, of any width: a tab
 			// shows as several.
@@ -930,10 +942,20 @@ func ID(paneID string, seq uint64, s Screen) string {
 
 // PromptID identifies what a prompt asks, without its options: they change
 // while someone types a note into one.
+//
+// The text counts without its white space, rules and marks, which are drawn
+// anew when the pane changes width.
 func PromptID(paneID string, s Screen) string {
-	s.Options = nil
+	drawn := strings.NewReplacer("│", "", "╌", "", "─", "")
+	squash := func(t string) string { return strings.Join(strings.Fields(drawn.Replace(t)), "") }
+	s.Options, s.Dialog = nil, []string{squash(strings.Join(s.Dialog, " "))}
+	s.Prompt, s.Command, s.Context = squash(s.Prompt), squash(s.Command), squash(s.Context)
 	return ID(paneID, 0, s)
 }
+
+// On reports whether screen still shows q of the pane, whatever its cursor or
+// its note field are doing.
+func (q Question) On(paneID, screen string) bool { return PromptID(paneID, Parse(screen)) == q.Prompt }
 
 // dialogFooters are the key hints an agent draws under a dialog that takes
 // keys, lower-cased, and never under its plain prompt box.

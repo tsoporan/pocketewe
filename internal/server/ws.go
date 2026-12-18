@@ -679,7 +679,9 @@ func (s *wsHandler) answer(ctx context.Context, a answerArgs) *AckError {
 
 // amend answers option key, a No, with a note typed into the prompt's own
 // field, which reaches the agent that asked. It reads the screen after each
-// step, so no key lands blind (see answer/note.go):
+// step, so no key lands blind, and goes on only while that is still q: answered
+// at the computer meanwhile, the next prompt must not get q's note (see
+// answer/note.go):
 //
 //  1. the arrows bring the cursor to the option, and tab opens its field;
 //  2. the typed note must show in it;
@@ -694,6 +696,10 @@ func (s *wsHandler) amend(ctx context.Context, paneID string, q *answer.Question
 	if err != nil {
 		s.hub.ReleaseAnswer(paneID, q.ID)
 		return fromHerdr(err)
+	}
+	if !q.On(paneID, res.Text) {
+		s.hub.ReleaseAnswer(paneID, q.ID)
+		return fail(CodeQuestionChanged, "the question changed")
 	}
 	if at := answer.Cursor(res.Text); at != "" && at != key {
 		arrow, n := "down", int(key[0])-int(at[0])
@@ -724,7 +730,7 @@ func (s *wsHandler) amend(ctx context.Context, paneID string, q *answer.Question
 				return fromHerdr(err)
 			}
 		}
-		if s.waitScreen(ctx, paneID, st.want) != nil {
+		if s.waitScreen(ctx, paneID, func(screen string) bool { return q.On(paneID, screen) && st.want(screen) }) != nil {
 			s.hub.ReleaseAnswer(paneID, q.ID)
 			return fail(CodeStopped, "the prompt didn't take the note, so it isn't answered; check the terminal")
 		}

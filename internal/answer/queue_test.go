@@ -40,6 +40,36 @@ func TestQueuedPrompts(t *testing.T) {
 	}
 }
 
+// A pane that changes width draws the same prompt anew: it is no new decision.
+func TestPromptIDSurvivesAResize(t *testing.T) {
+	wide := readScreen(t, "claude-bash-queued.txt")
+	wide = strings.Replace(wide, " mkdir -p cache\n", " │ mkdir -p cache/images cache/songs\n", 1)
+	narrow := strings.Replace(wide, " │ mkdir -p cache/images cache/songs\n", " │ mkdir -p cache/images\n │ cache/songs\n", 1)
+	narrow = strings.ReplaceAll(strings.ReplaceAll(narrow, "─────", "───"), "╌╌╌╌╌", "╌╌╌")
+	a, b := Build("p", 1, wide, Pending{}), Build("p", 1, narrow, Pending{})
+	if a.Command == nil || b.Command == nil || a.Prompt != b.Prompt {
+		t.Errorf("wide %v %s, narrow %v %s", a.Command, a.Prompt, b.Command, b.Prompt)
+	}
+	if c := Build("p", 1, strings.Replace(wide, "songs", "covers", 1), Pending{}); c.Prompt == a.Prompt {
+		t.Error("another command has the same prompt id")
+	}
+}
+
+func TestReadFrom(t *testing.T) {
+	for header, want := range map[string]From{
+		"Bash command":                                   {},
+		"Bash command · Clean and rebuild":               {},
+		"Bash command · from the general-purpose agent":  {Other: true, Agent: "general-purpose"},
+		`Edit file · from the "offline-mode" workflow`:   {Other: true, Group: "offline-mode"},
+		`Edit file · from the "rebuild-the-o…" workflow`: {Other: true, Group: "rebuild-the-o…"},
+		"Bash command · from something new":              {Other: true},
+	} {
+		if got := readFrom(header); got != want {
+			t.Errorf("%q: %+v", header, got)
+		}
+	}
+}
+
 func TestReadHeader(t *testing.T) {
 	gap := strings.Repeat(" ", 40)
 	for _, c := range []struct {
@@ -51,6 +81,7 @@ func TestReadHeader(t *testing.T) {
 		{"Bash command" + gap + "ctrl+x r to report unwanted prompt", "Bash command", 1, 1},
 		{"Bash command · from the general-purpose agent" + gap + "ctrl+x r to report unwanted prompt · 2 of 3", "Bash command · from the general-purpose agent", 2, 3},
 		{`Edit file · from the "offline-mode" workflow` + gap + "3 of 12", `Edit file · from the "offline-mode" workflow`, 3, 12},
+		{`Bash command · from the "rebuild-the-offline-son…" workflow            1 of 2`, `Bash command · from the "rebuild-the-offline-son…" workflow`, 1, 2}, // 79 columns
 		{"Ask  Fruit ✔   Drink   Submit", "Ask  Fruit ✔   Drink   Submit", 1, 1},
 		{"Ask  Fruit ✔   Drink   Submit" + gap + "1 of 2", "Ask  Fruit ✔   Drink   Submit", 1, 2},
 		{"Delete 3 of 5 tables?", "Delete 3 of 5 tables?", 1, 1},
@@ -80,6 +111,11 @@ func TestSameCommand(t *testing.T) {
 		{"curl https://example.com/aaaa\nbbbb", "curl https://example.com/aaaabbbb", true},
 		{"cat a\nrm b", "cat a\n  rm b", true},
 		{"cat a\nrm bbbbbbbb", "cat arm bbbbbbbb", false}, // a short row wasn't cut mid-word
+		{"a\n\nb", "a\n\nb", true},
+		{"cat >x <<'EOF'\none\n\n  two\nEOF", "cat >x <<'EOF'\none\n\n  two\nEOF", true},
+		{"python -c '\nimport os\n\nprint(1)\n'", "python -c '\nimport os\n\nprint(1)\n'", true},
+		{"a\n\nb", "a b", false}, // the screen draws no blank row of its own
+		{"a\n\nb", "ab", false},
 		{"", "", false},
 		{"x", "", false},
 	} {
@@ -125,6 +161,11 @@ func TestNoteField(t *testing.T) {
 		q := Build("p", 1, c.screen, Pending{})
 		if q.ID != Build("p", 1, closed, Pending{}).ID {
 			t.Errorf("%s: another id for the same prompt", name)
+		}
+		if was := Build("p", 1, closed, Pending{}); !was.On("p", c.screen) {
+			t.Errorf("%s: not the same prompt", name)
+		} else if next := strings.Replace(c.screen, "1 of 2", "2 of 2", 1); was.On("p", next) || was.On("p", strings.Replace(c.screen, "mkdir", "rmdir", 1)) {
+			t.Errorf("%s: another prompt passes for it", name)
 		}
 		if q.Amending != c.open {
 			t.Errorf("%s: amending %v", name, q.Amending)

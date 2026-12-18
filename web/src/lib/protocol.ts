@@ -47,6 +47,7 @@ export interface Asker {
   you_at?: string; // RFC3339
   why?: string; // what the agent said just before it asked
   about?: string; // the call's own description
+  said?: string; // the last thing it said this turn, when there is no why
   more?: number; // how many prompts wait behind this one
 }
 

@@ -74,11 +74,19 @@
     <span class="label">WHY, IN ITS WORDS</span>
     <LastMessage text={asker.why} plain={false} />
   </section>
-{:else if about}
-  <section aria-label="What it's for" class="card">
-    <span class="label">WHAT IT'S FOR</span>
-    <p class="about">{about}</p>
-  </section>
+{:else}
+  {#if about}
+    <section aria-label="What it's for" class="card">
+      <span class="label">WHAT IT'S FOR</span>
+      <p class="about">{about}</p>
+    </section>
+  {/if}
+  {#if asker.said}
+    <section aria-label="What it said last" class="card">
+      <span class="label">LAST SAID, BEFORE THIS</span>
+      <LastMessage text={asker.said} plain={false} />
+    </section>
+  {/if}
 {/if}
 
 <style>

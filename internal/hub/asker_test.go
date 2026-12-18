@@ -33,6 +33,11 @@ func TestAskerOfWorkflow(t *testing.T) {
 		g.Agents[0] != (answer.GroupAgent{Name: "cache", State: "done"}) || g.Agents[1].State != "asking" || g.Agents[2].State != "working" {
 		t.Errorf("group %+v", g)
 	}
+	quiet, said := *call, ui
+	quiet.Why, said.Said = "", "I looked at the storage code first."
+	if got := asker(harness.Asker{Evidence: harness.ByHook, Agents: []harness.Agent{said}, Call: &quiet}, s, sess, nil); got.Why != "" || got.Said != said.Said {
+		t.Errorf("without a why: %+v", got)
+	}
 	if g := asker(who, s, sess, []harness.Ask{{Agent: "c"}}).Group; g.Agents[2].State != "asking" {
 		t.Errorf("sync waits behind it: %+v", g.Agents)
 	}

@@ -68,6 +68,9 @@ func asker(who harness.Asker, s answer.Screen, sess *harness.Session, asks []har
 	if who.Call != nil {
 		out.Why, out.About = who.Call.Why, who.Call.About
 	}
+	if out.Why == "" && who.Evidence != harness.Ambiguous {
+		out.Said = first.Said
+	}
 	if first.ID == "" {
 		out.Main = true
 		return out

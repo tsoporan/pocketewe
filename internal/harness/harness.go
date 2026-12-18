@@ -7,6 +7,7 @@ package harness
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/tsoporan/pocketewe/internal/answer"
@@ -43,6 +44,7 @@ type Agent struct {
 	// the main agent it is your latest prompt.
 	Prompt   string
 	PromptAt time.Time
+	Said     string // its latest message this turn, whole; "" if it said nothing
 	Open     []Call // calls with no result yet, oldest first
 	// Closed are the latest calls that have a result, with At its time.
 	Closed []Call
@@ -223,11 +225,20 @@ func says(f answer.From, a Agent, group string) bool {
 	case a.ID == "":
 		return false
 	case f.Group != "":
-		return group == f.Group
+		return named(f.Group, group)
 	case f.Agent != "":
-		return a.Type == f.Agent || a.Name == f.Agent
+		return named(f.Agent, a.Type) || named(f.Agent, a.Name)
 	}
 	return true
+}
+
+// named reports whether shown is name, or the start of it: a narrow screen cuts
+// a long one ("rebuild-the-offline-son…").
+func named(shown, name string) bool {
+	if start, cut := strings.CutSuffix(shown, "…"); cut {
+		return strings.HasPrefix(name, start)
+	}
+	return shown == name
 }
 
 // agent is the agent with that id, or what the hook says of one the records

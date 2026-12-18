@@ -6,6 +6,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/tsoporan/pocketewe/internal/harness"
@@ -52,5 +53,12 @@ func listenHooks(ctx context.Context, herdrSocket string, h *hub.Hub) {
 		}
 		return
 	}
-	go hook.Serve(ctx, l, func(m hook.Message) { h.Asked(m.Pane, m.Kind, m.Ask) })
+	var first sync.Map // by kind
+	go hook.Serve(ctx, l, func(m hook.Message) {
+		if _, seen := first.LoadOrStore(m.Kind, true); !seen {
+			// The one sign that an installed integration works.
+			log.Printf("%s's hook reports who asks (first from %s)", m.Kind, m.Pane)
+		}
+		h.Asked(m.Pane, m.Kind, m.Ask)
+	})
 }

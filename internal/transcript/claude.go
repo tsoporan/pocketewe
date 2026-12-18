@@ -93,7 +93,7 @@ func (c *Claude) Session(id string) (*harness.Session, error) {
 		c.r.mu.Unlock()
 		return nil, ErrNotFound
 	}
-	main := harness.Agent{State: harness.Working, Prompt: f.st.prompt, PromptAt: f.st.turnStart, Open: f.st.calls(), Closed: slices.Clone(f.st.closed)}
+	main := harness.Agent{State: harness.Working, Prompt: f.st.prompt, PromptAt: f.st.turnStart, Said: f.st.lastMsg, Open: f.st.calls(), Closed: slices.Clone(f.st.closed)}
 	if f.st.ended() {
 		main.State = harness.Done
 	}
@@ -129,7 +129,7 @@ func (c *Claude) Session(id string) (*harness.Session, error) {
 		if m.meta.Finished || m.file != nil && m.file.st.ended() {
 			a.State = harness.Done
 		} else if m.file != nil {
-			a.Open, a.Closed = m.file.st.calls(), slices.Clone(m.file.st.closed)
+			a.Said, a.Open, a.Closed = m.file.st.lastMsg, m.file.st.calls(), slices.Clone(m.file.st.closed)
 		}
 		// Your prompt: that of the agent it goes back to, which the main
 		// agent started.
