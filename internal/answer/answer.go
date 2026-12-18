@@ -235,6 +235,9 @@ type Pending struct {
 	LedHere     string   // the agent's latest words before it stopped
 	Question    string   // the question the agent asked with a tool, and its
 	Options     []string // option labels (Codex's request_user_input)
+	// Differs is set when the session's command has the screen's words but
+	// other blank lines: then the screen doesn't show what would run.
+	Differs bool
 }
 
 // RawOption is one numbered option as the screen shows it, with Claude
@@ -258,6 +261,9 @@ type Screen struct {
 	// Unread is set for an approval whose command or context isn't whole on
 	// the screen. Build then offers no buttons.
 	Unread bool
+	// Hidden is how many lines of the command the agent left off its end (agy:
+	// "⋯ (3 lines hidden)").
+	Hidden int
 	// Dialog is the dialog's non-blank lines above the options, top first:
 	// the header, the command or diff and the prompt.
 	Dialog  []string
@@ -339,6 +345,36 @@ func SameCommand(screen, exact string) bool {
 		}
 	}
 	return strings.TrimSpace(rest) == ""
+}
+
+// Shows reports whether exact is the command s asks about: the same one, or
+// with lines hidden, one that starts the same and has as many more.
+func (s Screen) Shows(exact string) bool {
+	if s.Hidden == 0 {
+		return SameCommand(s.Command, exact)
+	}
+	lines := strings.Split(strings.TrimRight(exact, " \t\r\n"), "\n")
+	n := len(lines) - s.Hidden
+	// The mark stands for the rest, so that blank lines before it count.
+	return n > 0 && SameCommand(s.Command+"\n⋯", strings.Join(lines[:n], "\n")+"\n⋯")
+}
+
+// BlanksDiffer reports whether two commands have the same words but not the
+// same blank lines, which can change what runs ("echo \\", then rm). Where the
+// rows break is left out: that is the screen's doing.
+func BlanksDiffer(a, b string) bool {
+	squash := func(t string) (words, lines string) {
+		for _, l := range trimBlank(strings.Split(t, "\n")) {
+			if l = strings.Join(strings.Fields(l), ""); l == "" {
+				lines += "\n"
+			}
+			words, lines = words+l, lines+l
+		}
+		return words, lines
+	}
+	aw, al := squash(a)
+	bw, bl := squash(b)
+	return aw != "" && aw == bw && al != bl
 }
 
 // HasText reports whether screen shows text, however it wraps it. It is for
@@ -498,8 +534,8 @@ func Parse(text string) Screen {
 	}
 	if s.Prompt == agyRunPrompt || slices.Contains(above, permissionFor) && strings.HasPrefix(best[0].Label, "Yes") {
 		s.Kind, s.Unread = KindPermission, true
-		if cmd, note, ok := agyCommand(raw[:bestFirst]); ok {
-			s.Tool, s.Command, s.Note, s.Unread = toolCommand, cmd, note, false
+		if cmd, note, hidden, ok := agyCommand(raw[:bestFirst]); ok {
+			s.Tool, s.Command, s.Note, s.Hidden, s.Unread = toolCommand, cmd, note, hidden, false
 		}
 		return s
 	}
@@ -556,6 +592,9 @@ const agyRunPrompt = "Run this command?"
 // maxCommandLines bounds the agy command read from the screen.
 const maxCommandLines = 12
 
+// agyHidden is the last row of a command agy shortened.
+var agyHidden = regexp.MustCompile(`^⋯ \((\d+) lines? hidden\)$`)
+
 // agyCommand reads the command of agy's approval from the screen above its
 // options. The command is what Allow runs, so it is read only when the
 // dialog's frame is unambiguous: exactly one "Command" header over a rule,
@@ -569,22 +608,22 @@ const maxCommandLines = 12
 // lines are the raw screen: its own lines start in the first column and the
 // command's don't, so a frame drawn by the command, or inside another
 // agent's prompt, isn't one either.
-func agyCommand(lines []string) (cmd, note string, ok bool) {
+func agyCommand(lines []string) (cmd, note string, hidden int, ok bool) {
 	header, marker, prompt := -1, -1, -1
 	for i, l := range lines {
 		t := strings.TrimSpace(l)
 		if (t == toolCommand || t == permissionFor || t == agyRunPrompt) && !firstColumn(l) {
-			return "", "", false
+			return "", "", 0, false
 		}
 		switch {
 		case t == toolCommand && i+1 < len(lines) && fullRule(lines[i+1]) && firstColumn(lines[i+1]):
 			if header >= 0 {
-				return "", "", false
+				return "", "", 0, false
 			}
 			header = i
 		case t == permissionFor:
 			if marker >= 0 {
-				return "", "", false
+				return "", "", 0, false
 			}
 			marker = i
 		case t == agyRunPrompt:
@@ -596,26 +635,35 @@ func agyCommand(lines []string) (cmd, note string, ok bool) {
 	// taller than the screen could push agy's own frame off the top and
 	// print one of its own below.
 	if header < 1 || marker < header || prompt < marker || prompt-header > maxAbove || prompt-marker-1 > maxCommandLines {
-		return "", "", false
+		return "", "", 0, false
 	}
 	var out []string
-	for _, l := range lines[marker+1 : prompt] {
+	rows := trimBlank(lines[marker+1 : prompt])
+	for i, l := range rows {
 		t := strings.TrimSpace(l)
 		if t == "" {
+			out = append(out, "") // it can change what runs
 			continue
 		}
 		if firstColumn(l) {
-			return "", "", false
+			return "", "", 0, false
+		}
+		if m := agyHidden.FindStringSubmatch(t); m != nil {
+			if n, err := strconv.Atoi(m[1]); err == nil && n > 0 && i == len(rows)-1 {
+				hidden = n
+				continue
+			}
+			return "", "", 0, false
 		}
 		if t == toolCommand || strings.HasPrefix(t, "╭") || strings.HasPrefix(t, "──") || strings.HasPrefix(t, "━━") {
-			return "", "", false
+			return "", "", 0, false
 		}
 		out = append(out, t)
 	}
 	if len(out) == 0 {
-		return "", "", false
+		return "", "", 0, false
 	}
-	return strings.Join(out, "\n"), prose(lines[header+2 : marker]), true
+	return strings.Join(out, "\n"), prose(lines[header+2 : marker]), hidden, true
 }
 
 // readAsk reads a question asked with a tool, and reports whether it knows
@@ -777,10 +825,17 @@ func Build(paneID string, seq uint64, screen string, p Pending) Question {
 			s.Options = s.Options[:n-1]
 		}
 	}
+	prompt := PromptID(paneID, s)
+	s.Unread = s.Unread || p.Differs
+	if s.Hidden > 0 {
+		// Whole from the session, or no button. The ids a key is checked
+		// against hold all of it.
+		s.Command, s.Unread = cmp.Or(p.Command, s.Command), s.Unread || p.Command == ""
+	}
 	q := Question{
 		Open:    open,
 		ID:      ID(paneID, seq, s),
-		Prompt:  PromptID(paneID, s),
+		Prompt:  prompt,
 		Exact:   exactID(paneID, s),
 		Amend:   s.Kind == KindPermission && CanAmend(screen),
 		Kind:    s.Kind,
@@ -960,12 +1015,9 @@ func PromptID(paneID string, s Screen) string {
 	return ID(paneID, 0, s)
 }
 
-// exactID is ID without the hub's epoch and the options, which change while
-// someone types a note into one.
-func exactID(paneID string, s Screen) string {
-	s.Options = nil
-	return ID(paneID, 0, s)
-}
+// exactID is ID without the hub's epoch: the prompt and what each digit means,
+// but for a note being typed into its No.
+func exactID(paneID string, s Screen) string { return ID(paneID, 0, s) }
 
 // On reports whether screen still shows q of the pane, whatever its cursor or
 // its note field are doing.

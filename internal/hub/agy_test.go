@@ -55,6 +55,21 @@ func TestAgyQuestionFromItsSession(t *testing.T) {
 		t.Errorf("push keys %q %q %v", allow, deny, ok)
 	}
 
+	// The session's command, but with a blank line it doesn't have, or lines
+	// hidden that it doesn't have either.
+	for _, shown := range []string{"rm -rf dist &&\n\n   bun run build", "rm -rf dist && bun run build\n   ⋯ (2 lines hidden)"} {
+		if err := srv.SetScreen(a.PaneID, strings.Replace(string(screen), "rm -rf dist && bun run build", shown, 1)); err != nil {
+			t.Fatal(err)
+		}
+		q, err = h.Question(t.Context(), a.PaneID)
+		if err != nil || q == nil {
+			t.Fatalf("question %v, %v", q, err)
+		}
+		if _, _, ok := push.NotifyKeys(q); ok || len(q.Options) != 0 || q.Kind != answer.KindUnknown || !strings.Contains(q.Screen, "bun run build") {
+			t.Errorf("%q: buttons %v, question %+v", shown, ok, q)
+		}
+	}
+
 	// The screen asks about a different command than the session's.
 	other := strings.Replace(string(screen), "rm -rf dist && bun run build", "rm -rf node_modules", 1)
 	if err := srv.SetScreen(a.PaneID, other); err != nil {

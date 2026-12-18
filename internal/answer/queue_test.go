@@ -56,8 +56,30 @@ func TestPromptIDSurvivesAResize(t *testing.T) {
 	} else if Build("p", 1, c, Pending{}).ID == a.ID {
 		t.Error("another command has the same id")
 	}
+	// So does what a digit means.
+	if a.On("p", strings.Replace(wide, "2. Yes, and always allow access to /home/dev/src/web", "2. Yes, and always allow access to /home/dev", 1)) {
+		t.Error("a wider choice passes for the one on the phone")
+	}
 	if c := Build("p", 1, strings.Replace(wide, "songs", "covers", 1), Pending{}); c.Prompt == a.Prompt {
 		t.Error("another command has the same prompt id")
+	}
+}
+
+func TestBlanksDiffer(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{
+		{"echo \\\nrm b", "echo \\\n\nrm b", true},
+		{"a\n\nb\nc", "a\nb\n\nc", true},
+		{"a\n\nb", "a\n  \nb\n", false},
+		{"bun run pre-\ncommit", "bun run pre-commit", false}, // the screen broke the row
+		{"a\n\nb", "a c", false},
+		{"", "", false},
+	} {
+		if got := BlanksDiffer(c.a, c.b); got != c.want {
+			t.Errorf("%q, %q: %v", c.a, c.b, got)
+		}
 	}
 }
 

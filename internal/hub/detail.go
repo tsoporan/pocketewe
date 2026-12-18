@@ -190,8 +190,13 @@ func plainQuestion(a herdr.Agent, epoch uint64, screen string, snap *transcript.
 			// only when the screen asks about that same command.
 			// agy's approval reads with Tool "Command"; matching its
 			// session's command is what lets its push carry buttons.
-			if s := answer.Parse(screen); (s.Tool == "Bash command" || s.Tool == "Command") && answer.SameCommand(s.Command, pd.Command) {
-				p.Command, p.Description = pd.Command, pd.Description
+			if s := answer.Parse(screen); s.Tool == "Bash command" || s.Tool == "Command" {
+				switch {
+				case s.Shows(pd.Command):
+					p.Command, p.Description = pd.Command, pd.Description
+				case s.Hidden == 0 && answer.BlanksDiffer(s.Command, pd.Command):
+					p.Differs = true
+				}
 			}
 		}
 	}

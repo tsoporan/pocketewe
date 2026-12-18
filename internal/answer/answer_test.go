@@ -412,8 +412,50 @@ func TestAgyPermission(t *testing.T) {
 	if !reflect.DeepEqual(q.Options, want) {
 		t.Errorf("options\n got %+v\nwant %+v", q.Options, want)
 	}
+	// A blank line is part of the command: here it makes rm run.
+	const spaced = "echo \\\n\nrm b"
+	s := Parse(strings.Replace(fixture(t, "testdata/agy-permission.txt"), "rm -rf dist && bun run build", "echo \\\n\n   rm b", 1))
+	if s.Command != spaced || !SameCommand(s.Command, spaced) || SameCommand(s.Command, "echo \\\nrm b") {
+		t.Errorf("command with a blank line %q", s.Command)
+	}
 	if !DialogOpen(fixture(t, "testdata/agy-permission.txt")) {
 		t.Error("agy's approval doesn't count as an open dialog")
+	}
+}
+
+// agy leaves the end off a longer command. The session has all of it: shown
+// whole when what is on screen fits, and no button when it doesn't.
+func TestAgyHiddenLines(t *testing.T) {
+	const whole = "rm -rf dist\n\n\nbun run build\nbun run test\nls dist"
+	screen := fixture(t, "testdata/agy-permission-hidden.txt")
+	s := Parse(screen)
+	if s.Hidden != 2 || !s.Shows(whole) || !s.Shows(whole+"\n") {
+		t.Fatalf("hidden %d, command %q", s.Hidden, s.Command)
+	}
+	for _, other := range []string{
+		"", s.Command, "bun run test\nls dist",
+		"rm -rf dist\n\n\nbun run build\nls dist",                           // one line more
+		"rm -rf dist\n\n\nbun run build\nbun run test\nls dist\nrm -rf src", // three
+		"rm -rf dist\n\nbun run build\nbun run test\nls dist",               // another blank line
+		"rm -rf src\n\n\nbun run build\nbun run test\nls dist",
+	} {
+		if s.Shows(other) {
+			t.Errorf("passes for %q", other)
+		}
+	}
+	q := Build("p", 1, screen, Pending{Command: whole})
+	if q.Kind != KindPermission || q.Command == nil || *q.Command != whole || q.ScreenOnly || len(q.Options) != 2 {
+		t.Errorf("confirmed %s", show(q))
+	}
+	if q := Build("p", 1, screen, Pending{}); q.Kind != KindUnknown || len(q.Options) != 0 || !strings.Contains(q.Screen, "2 lines hidden") {
+		t.Errorf("not confirmed %s", show(q))
+	}
+	// What is hidden counts before a key is sent.
+	if o := Build("p", 1, screen, Pending{Command: strings.Replace(whole, "ls dist", "ls src", 1)}); o.Exact == q.Exact || o.ID == q.ID {
+		t.Error("another hidden line passes for it")
+	}
+	if s := Parse(strings.Replace(screen, "   bun run build\n", "   ⋯ (1 lines hidden)\n", 1)); !s.Unread && s.Kind == KindPermission {
+		t.Errorf("a mark in the middle: %q", s.Command)
 	}
 }
 
