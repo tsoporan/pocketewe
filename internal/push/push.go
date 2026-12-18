@@ -114,6 +114,9 @@ type Agent struct {
 	Said string
 	// Asks is set when that message ends by asking for something.
 	Asks bool
+	// Follows is set on a blocked agent whose question took the place of one
+	// just answered, as when several of its subagents ask at once.
+	Follows bool
 }
 
 // Config configures a Service.

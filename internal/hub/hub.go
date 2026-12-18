@@ -64,6 +64,9 @@ type Agent struct {
 	StateChangeSeq uint64            `json:"state_change_seq"`
 	Tokens         map[string]string `json:"tokens"`
 	Focused        bool              `json:"focused"`
+	// Decisions are what a blocked pane waits on you for, the one on screen
+	// first; absent until its prompt has been read.
+	Decisions []Decision `json:"decisions,omitempty"`
 }
 
 // equal compares records; ChangedAt is always UTC, so DeepEqual is exact.
@@ -165,6 +168,16 @@ type record struct {
 	// alert the engine holds isn't dropped as stale.
 	pushSeq uint64
 	catchUp bool
+	// decisions are what the pane waits on you for, the one on screen first.
+	// front tells that one apart from the next, since the pane was blocked;
+	// follows is set once another took its place without a status change.
+	decisions []Decision
+	front     string
+	follows   bool
+	// ask is the hook's report of the prompt askPrompt (Question.Prompt), the
+	// last one that is known. It ends with that prompt.
+	ask       *harness.Ask
+	askPrompt string
 }
 
 // since is when the agent entered its current status. Before the hub has
@@ -247,6 +260,8 @@ type Hub struct {
 	startsKick chan struct{}
 	// relistKick asks the session to re-list (Relist).
 	relistKick chan struct{}
+	// askKick asks the ask loop to read the blocked panes' prompts now.
+	askKick chan struct{}
 }
 
 // ErrOffline is returned by Subscribe while the hub has no herdr connection.
@@ -285,6 +300,7 @@ func New(client *herdr.Client, host string, transcripts *transcript.Reader) *Hub
 		queueItems:  []queue.Item{},
 		startsKick:  make(chan struct{}, 1),
 		relistKick:  make(chan struct{}, 1),
+		askKick:     make(chan struct{}, 1),
 		startKinds:  []StartKind{},
 		starts:      []start.Job{},
 	}
@@ -404,6 +420,7 @@ func (h *Hub) agentLocked(r *record) Agent {
 		StateChangeSeq: r.raw.StateChangeSeq,
 		Tokens:         tokens,
 		Focused:        r.raw.Focused,
+		Decisions:      slices.Clone(r.decisions),
 	}
 }
 
@@ -475,6 +492,9 @@ func (h *Hub) statusChangedLocked(r *record) {
 	h.epoch++
 	r.epoch = h.epoch
 	r.pushSeq = h.epoch
+	r.decisions, r.front, r.follows = nil, "", false
+	h.retireAskLocked(r)
+	h.kickAsks()
 }
 
 // applyLists replaces the inventory with fresh list results, keeping
@@ -680,6 +700,7 @@ func (h *Hub) Start(ctx context.Context) error {
 	}
 	go h.run(ctx, s)
 	go h.enrich(ctx)
+	go h.askLoop(ctx)
 	go h.expiryLoop(ctx)
 	go h.queueLoop(ctx)
 	go h.startsLoop(ctx)

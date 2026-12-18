@@ -138,15 +138,28 @@ func (h *Hub) Asked(paneID, kind string, ask harness.Ask) {
 	h.asks[paneID] = asks[max(len(asks)-asksMax, 0):]
 	if pw := h.watched[paneID]; pw != nil {
 		pw.wakeDetail()
+	} else {
+		h.kickAsks()
 	}
 }
 
-// asksOf are the asks reported for the agent's session sess, without those the
-// records show are over.
-func (h *Hub) asksOf(a herdr.Agent, sess *harness.Session) []harness.Ask {
+// asksOf are the asks reported for the agent's session sess that can still be
+// waiting, with s on screen. One that is over must not pass for the next: an
+// identical prompt would then be said to be the wrong agent's.
+func (h *Hub) asksOf(a herdr.Agent, s answer.Screen, sess *harness.Session) []harness.Ask {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	asks := slices.DeleteFunc(h.asks[a.PaneID], func(ask harness.Ask) bool { return ask.Over(sess) })
+	var since time.Time
+	if r := h.records[a.PaneID]; r != nil {
+		// A screen that can't be read for a moment says nothing of its prompt.
+		if s.Kind != answer.KindUnknown && r.askPrompt != answer.ID(a.PaneID, 0, s) {
+			h.retireAskLocked(r)
+		}
+		if r.seenChange {
+			since = r.changedAt.Add(-asksLinger)
+		}
+	}
+	asks := slices.DeleteFunc(h.asks[a.PaneID], func(ask harness.Ask) bool { return ask.At.Before(since) || ask.Over(sess) })
 	h.setAsksLocked(a.PaneID, asks)
 	var out []harness.Ask
 	for _, ask := range asks {
@@ -165,11 +178,14 @@ func (h *Hub) setAsksLocked(pane string, asks []harness.Ask) {
 	h.asks[pane] = asks
 }
 
-// dropAskLocked forgets one ask, whose prompt is over. Callers hold h.mu.
-func (h *Hub) dropAskLocked(pane string, ask *harness.Ask) {
+// retireAskLocked forgets the ask of the prompt that was last on r's screen:
+// it was answered. Callers hold h.mu.
+func (h *Hub) retireAskLocked(r *record) {
+	pane, ask := r.raw.PaneID, r.ask
 	if ask == nil {
 		return
 	}
+	r.ask, r.askPrompt = nil, ""
 	i := slices.IndexFunc(h.asks[pane], func(o harness.Ask) bool { return o.Agent == ask.Agent && o.At.Equal(ask.At) && o.Tool == ask.Tool })
 	if i >= 0 {
 		h.setAsksLocked(pane, slices.Delete(h.asks[pane], i, i+1))

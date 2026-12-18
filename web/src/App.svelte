@@ -387,8 +387,8 @@
         <section aria-label={section.title}>
           <h2 class={section.key}>{section.title}<span class="count">{section.rows.length}</span></h2>
           <div class="group">
-            {#each section.rows as agent (agent.pane_id)}
-              <AgentRow {agent} {now} lined={waitingCount(lined, agent.pane_id)} />
+            {#each section.rows as { key, agent, decision } (key)}
+              <AgentRow {agent} {decision} {now} lined={key === agent.pane_id ? waitingCount(lined, agent.pane_id) : 0} />
             {/each}
           </div>
         </section>

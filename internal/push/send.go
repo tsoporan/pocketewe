@@ -62,6 +62,9 @@ type message struct {
 	// Answer is set only on a blocked alert that may be answered from the
 	// notification (Service.addAnswers).
 	Answer *answerKeys `json:"answer,omitempty"`
+	// Name is who asked, for the notification that tells how an answer went;
+	// without it the title is.
+	Name string `json:"name,omitempty"`
 	// Silent updates the notification without a sound or a buzz.
 	Silent bool `json:"silent,omitempty"`
 }

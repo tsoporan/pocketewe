@@ -79,6 +79,7 @@ export function parsePayload(text: string | undefined): PushPayload | null {
     body: str(o.body),
     url: str(o.url),
     ...(o.silent === true && { silent: true as const }),
+    ...(str(o.name) && { name: str(o.name) }),
     ...(answer && { answer }),
   };
 }
@@ -96,7 +97,7 @@ export function pushAction(payload: PushPayload | null): PushAction {
   }
   const title = payload.title || "Pocket Ewe";
   const answer = payload.kind === "blocked" ? payload.answer : undefined;
-  const data: NotificationData = { url: payload.url || "/", kind: payload.kind, ...(answer && { answer, name: title }) };
+  const data: NotificationData = { url: payload.url || "/", kind: payload.kind, ...(answer && { answer, name: payload.name || title }) };
   return {
     do: "show",
     title,

@@ -62,22 +62,62 @@ func TestAsksAreForgotten(t *testing.T) {
 	h.Asked("w1:p1", "claude", ask("old"))
 	h.Asked("w1:p1", "codex", ask("s1"))
 	h.Asked("w9:p9", "claude", ask("s1"))
-	if got := h.asksOf(a, sess); len(got) != 1 || len(h.asks) != 1 {
+	if got := h.asksOf(a, answer.Screen{Kind: answer.KindUnknown}, sess); len(got) != 1 || len(h.asks) != 1 {
 		t.Fatalf("asks %+v of %+v", got, h.asks)
 	}
 	now = now.Add(time.Hour)
 	h.dropAsks()
-	if len(h.asksOf(a, sess)) != 1 {
+	if len(h.asksOf(a, answer.Screen{Kind: answer.KindUnknown}, sess)) != 1 {
 		t.Error("forgotten while still blocked")
 	}
 	h.records["w1:p1"].raw.AgentStatus, h.records["w1:p1"].changedAt = herdr.StatusWorking, now
 	h.dropAsks()
-	if len(h.asksOf(a, sess)) != 1 {
+	if len(h.asksOf(a, answer.Screen{Kind: answer.KindUnknown}, sess)) != 1 {
 		t.Error("forgotten at once: the report may be ahead of herdr")
 	}
 	now = now.Add(asksLinger)
 	h.dropAsks()
 	if len(h.asks) != 0 {
 		t.Error("still there after the pane went on")
+	}
+}
+
+// An answered ask must not pass for the next, identical prompt: the report of
+// the first ends when the second comes up, before anyone is named.
+func TestAnsweredAskDoesNotClaimTheNext(t *testing.T) {
+	now := time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)
+	h := New(nil, "studio", nil)
+	h.now = func() time.Time { return now }
+	a := herdr.Agent{PaneID: "w1:p1", Agent: "claude", AgentStatus: herdr.StatusBlocked, AgentSession: &herdr.AgentSession{Kind: "id", Value: "s1"}}
+	r := &record{raw: a, changedAt: now}
+	h.records["w1:p1"] = r
+	input := json.RawMessage(`{"command":"make"}`)
+	open := []harness.Call{{ID: "c", Tool: "Bash", Input: input}}
+	sess := &harness.Session{Agents: []harness.Agent{{}, {ID: "x", Open: open}, {ID: "y", Open: open}}}
+	h.Asked("w1:p1", "claude", harness.Ask{Session: "s1", Agent: "x", Tool: "Bash", Input: input, At: now})
+
+	first := answer.Screen{Kind: answer.KindPermission, Command: "make", Pos: 1, Of: 2}
+	if got := h.asksOf(a, first, sess); len(got) != 1 {
+		t.Fatalf("asks %+v", got)
+	}
+	ask := h.asks["w1:p1"][0]
+	h.askedLocked(r, askRead{q: &answer.Question{Kind: answer.KindPermission, Prompt: answer.ID("w1:p1", 0, first)}, ask: &ask})
+	if got := h.asksOf(a, answer.Screen{Kind: answer.KindUnknown}, sess); len(got) != 1 {
+		t.Error("a screen that couldn't be read ended the ask")
+	}
+	if got := h.asksOf(a, first, sess); len(got) != 1 {
+		t.Error("the same prompt, read again, ended the ask")
+	}
+	next := first
+	next.Pos = 2
+	if got := h.asksOf(a, next, sess); len(got) != 0 {
+		t.Errorf("the answered ask is still there: %+v", got)
+	}
+	// Neither does one from before the pane was last unblocked.
+	h.Asked("w1:p1", "claude", harness.Ask{Session: "s1", Agent: "x", Tool: "Bash", Input: input, At: now})
+	now = now.Add(time.Minute)
+	r.seenChange, r.changedAt = true, now
+	if got := h.asksOf(a, next, sess); len(got) != 0 {
+		t.Errorf("an ask of an earlier prompt: %+v", got)
 	}
 }

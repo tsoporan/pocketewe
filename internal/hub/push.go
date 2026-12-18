@@ -152,6 +152,7 @@ func (h *Hub) observePushLocked() {
 			Status:    string(r.raw.AgentStatus),
 			Seq:       r.pushSeq,
 			Focused:   r.raw.Focused,
+			Follows:   r.follows,
 		})
 	}
 	slices.SortFunc(agents, func(a, b push.Agent) int { return strings.Compare(a.PaneID, b.PaneID) })

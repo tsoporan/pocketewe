@@ -374,7 +374,7 @@ func (c *Claude) Shows(screen string, s answer.Screen, call harness.Call) bool {
 var callKinds = map[string]harness.Kind{
 	"Bash": harness.Execute, "Read": harness.Read, "Grep": harness.Search, "Glob": harness.Search,
 	"Edit": harness.Edit, "MultiEdit": harness.Edit, "Write": harness.Edit, "NotebookEdit": harness.Edit,
-	"WebFetch": harness.Fetch, "WebSearch": harness.Fetch,
+	"WebFetch": harness.Fetch, "WebSearch": harness.Fetch, "AskUserQuestion": harness.Question,
 }
 
 // CallKind is a Claude Code tool's kind.
@@ -387,6 +387,26 @@ func callAbout(input json.RawMessage) string {
 	}
 	_ = json.Unmarshal(input, &in)
 	return in.Description
+}
+
+// callSubject is what a call is about: the command, the file, the address or
+// the question.
+func callSubject(input json.RawMessage) string {
+	var in struct {
+		Command   string `json:"command"`
+		FilePath  string `json:"file_path"`
+		Notebook  string `json:"notebook_path"`
+		URL       string `json:"url"`
+		Query     string `json:"query"`
+		Questions []struct {
+			Question string `json:"question"`
+		} `json:"questions"`
+	}
+	_ = json.Unmarshal(input, &in)
+	if len(in.Questions) > 0 {
+		return in.Questions[0].Question
+	}
+	return cmp.Or(in.Command, in.FilePath, in.Notebook, in.URL, in.Query)
 }
 
 // calls are the calls with no result yet, oldest first.
@@ -430,6 +450,6 @@ func ClaudeAsk(input []byte) (harness.Ask, bool) {
 	}
 	return harness.Ask{
 		Session: in.Session, Agent: in.AgentID, Type: in.AgentType, Tool: in.Tool, Kind: CallKind(in.Tool),
-		About: callAbout(in.Input), Input: in.Input, Cwd: in.Cwd,
+		About: callAbout(in.Input), Subject: callSubject(in.Input), Input: in.Input, Cwd: in.Cwd,
 	}, true
 }

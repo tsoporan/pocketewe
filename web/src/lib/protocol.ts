@@ -18,6 +18,36 @@ export interface Agent {
   state_change_seq: number; // herdr's recency counter; breaks changed_at ties
   tokens: Record<string, string>;
   focused: boolean;
+  /** What a blocked pane waits on you for, the one on screen first; absent until its prompt has been read, and in old servers. */
+  decisions?: Decision[];
+}
+
+/** One thing a pane waits on you for. Several wait in one pane when subagents ask at once; only the one on screen can be answered. */
+export interface Decision {
+  id: string; // the question's id when it is on screen
+  on_screen: boolean;
+  title: string; // "" for a command
+  command?: string; // what it wants to run, shortened
+  who?: string; // the subagent that asks; absent for the main agent
+  group?: string; // its workflow
+  phase?: string;
+  at: string; // RFC3339
+  more?: number; // how many wait behind it without a row of their own
+}
+
+/** Who asks a question, and where that came from. */
+export interface Asker {
+  /** hook and records: it is known. ambiguous: agents are all that could be asking. screen: only kind is known, if that. */
+  evidence: "hook" | "records" | "ambiguous" | "screen";
+  main?: boolean; // the main agent asks
+  agents?: { name: string; type?: string; task?: string }[];
+  kind?: string; // such as "general-purpose agent"
+  group?: { name: string; phase?: string; agents: { name: string; state: "asking" | "working" | "done" }[] };
+  you?: string; // the prompt of yours that led here
+  you_at?: string; // RFC3339
+  why?: string; // what the agent said just before it asked
+  about?: string; // the call's own description
+  more?: number; // how many prompts wait behind this one
 }
 
 export interface Workspace {
@@ -63,6 +93,7 @@ export interface PushPayload {
   body: string;
   url: string; // "/#agent=<pane_id>", or "/"
   silent?: true; // updates the notification without a sound
+  name?: string; // who asked, for the notification that tells how the answer went; else the title is
   answer?: PushAnswer; // blocked only: a Bash permission prompt a controller can answer from the notification
 }
 

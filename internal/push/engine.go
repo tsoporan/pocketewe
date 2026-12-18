@@ -49,6 +49,7 @@ type slot struct {
 	lastAlert     time.Time // for the cooldown
 	shown         bool      // a blocked alert went out and is believed shown
 	shownAgent    Agent     // the agent as it was alerted, for the clear
+	owesBuzz      bool      // the alert went out without a sound, within the cooldown
 }
 
 func (sl *slot) markAlerted(a Agent) {
@@ -262,7 +263,16 @@ func (s *Service) step(ctx context.Context) time.Time {
 		}
 		for _, r := range s.subs {
 			sl := s.slot(r.ID, a.PaneID)
-			if sl.alertedFor(a) {
+			if sl.alertedFor(a) && !sl.owesBuzz {
+				continue
+			}
+			// A question that takes the place of one just answered shows at
+			// once, but without a sound within the cooldown. It buzzes when
+			// that is over if it still waits.
+			cooled := sl.lastAlert.Add(s.cfg.Cooldown)
+			quiet := a.Follows && now.Before(cooled)
+			if sl.alertedFor(a) && quiet {
+				soonest(cooled)
 				continue
 			}
 			if settling {
@@ -285,12 +295,18 @@ func (s *Service) step(ctx context.Context) time.Time {
 			// Marked before the send, so a dead endpoint is not retried
 			// every step.
 			sl.markAlerted(a)
-			sl.lastAlert = now
+			if sl.owesBuzz = quiet; quiet {
+				soonest(cooled)
+			} else {
+				sl.lastAlert = now
+			}
 			if a.Status == statusDone {
 				s.finishedLocked(r.ID).add(a)
 				continue
 			}
-			jobs = append(jobs, job{subID: r.ID, endpoint: r.Endpoint, keys: r.Keys, msg: blockedMessage(a), agent: a, who: r.who()})
+			msg := blockedMessage(a)
+			msg.Silent = quiet
+			jobs = append(jobs, job{subID: r.ID, endpoint: r.Endpoint, keys: r.Keys, msg: msg, agent: a, who: r.who()})
 		}
 	}
 
@@ -388,7 +404,7 @@ func (s *Service) holdLocked(r *record, sl *slot, a Agent, now time.Time) time.T
 			until = t
 		}
 	}
-	if !sl.lastAlert.IsZero() {
+	if !sl.lastAlert.IsZero() && !a.Follows {
 		later(sl.lastAlert.Add(s.cfg.Cooldown))
 	}
 	if d := r.Settings.DeskMinutes; d > 0 && (a.Focused || a.Status == statusDone) && !s.lastFocus.IsZero() {

@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/tsoporan/pocketewe/internal/answer"
-	"github.com/tsoporan/pocketewe/internal/harness"
 	"github.com/tsoporan/pocketewe/internal/herdr"
 )
 
@@ -283,8 +282,7 @@ func (h *Hub) pollDetail(ctx context.Context, paneID string, pw *paneWatch) {
 			}
 		}
 	}
-	var q *answer.Question
-	var ask *harness.Ask
+	var got askRead
 	switch a.AgentStatus {
 	case herdr.StatusBlocked:
 		var text string
@@ -299,7 +297,7 @@ func (h *Hub) pollDetail(ctx context.Context, paneID string, pw *paneWatch) {
 		}
 		// On a failed first read the question is unknown and empty, so the
 		// app still gets a detail (and the quick keys).
-		q, ask = h.question(a, epoch, text, snap)
+		got = h.question(a, epoch, text, snap)
 	case herdr.StatusIdle, herdr.StatusDone:
 		// herdr can call an agent idle or done with a dialog still open
 		// (Claude Code's own-answer box, for one). The question stays up
@@ -312,7 +310,7 @@ func (h *Hub) pollDetail(ctx context.Context, paneID string, pw *paneWatch) {
 			text, err = h.readScreen(ctx, paneID, pw, epoch)
 		}
 		if err == nil && answer.DialogOpen(text) {
-			q, ask = h.question(a, epoch, text, snap)
+			got = h.question(a, epoch, text, snap)
 		}
 	}
 
@@ -325,10 +323,8 @@ func (h *Hub) pollDetail(ctx context.Context, paneID string, pw *paneWatch) {
 		pw.wakeDetail() // the status changed while reading: start over
 		return
 	}
-	if q != nil {
-		h.sightLocked(r, q, ask)
-	}
-	if h.applyTranscriptLocked(paneID, snap) {
+	asked := h.askedLocked(r, got)
+	if h.applyTranscriptLocked(paneID, snap) || asked {
 		h.publish()
 	}
 	screen := ""
@@ -338,7 +334,7 @@ func (h *Hub) pollDetail(ctx context.Context, paneID string, pw *paneWatch) {
 	if recent != nil {
 		pw.recent = *recent
 	}
-	d := buildDetail(r.raw, r.since(), snap, q, screen, pw.recent, h.now())
+	d := buildDetail(r.raw, r.since(), snap, got.q, screen, pw.recent, h.now())
 	b, err := json.Marshal(d)
 	if err != nil {
 		log.Printf("hub: detail of %s: %v", paneID, err)

@@ -37,6 +37,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"slices"
 	"strconv"
@@ -79,6 +80,25 @@ type Asker struct {
 // Known reports whether it is certain who asks.
 func (a *Asker) Known() bool { return a.Evidence == "hook" || a.Evidence == "records" }
 
+// Who names the subagent that asks, or those that might: "cache or sync". It
+// is "" for the main agent, and when nothing is known.
+func (a *Asker) Who() string {
+	if a.Main {
+		return ""
+	}
+	names := make([]string, len(a.Agents))
+	for i, ag := range a.Agents {
+		names[i] = ag.Name
+	}
+	switch n := len(names); {
+	case n == 0 && a.Kind != "":
+		return "A " + a.Kind
+	case n > 3:
+		return fmt.Sprintf("One of %d agents", n)
+	}
+	return strings.Join(names, " or ")
+}
+
 // AskingAgent is a subagent that asks.
 type AskingAgent struct {
 	Name string `json:"name"`
@@ -99,6 +119,9 @@ type GroupAgent struct {
 	Name  string `json:"name"`
 	State string `json:"state"`
 }
+
+// TitleChange is the title of a permission to change a file, which Where names.
+const TitleChange = "Allow this change?"
 
 // Option is one answer button. Key is the digit to send.
 type Option struct {
@@ -740,7 +763,7 @@ func Build(paneID string, seq uint64, screen string, p Pending) Question {
 		case bash:
 			q.Title, q.Context = "Allow this command?", s.Note
 		case s.Target != "" || s.Tool == "Edit":
-			q.Title, q.Context = "Allow this change?", s.Context
+			q.Title, q.Context = TitleChange, s.Context
 			if diff, ok := strings.CutPrefix(s.Context, s.Target+"\n"); ok && s.Target != "" {
 				q.Context = strings.TrimLeft(diff, "\n") // Where names the file
 			}

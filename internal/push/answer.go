@@ -2,6 +2,7 @@ package push
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -160,6 +161,10 @@ wait:
 		if body := questionBody(q); body != "" && view[i] {
 			j.msg.Body = body
 		}
+		if who := askedBy(q); who != "" && view[i] {
+			j.msg.Title, j.msg.Name = who+" "+wantsWhat(q), who
+			j.msg.Body += "\n" + whereFrom(q, j.agent)
+		}
 		allow, deny, ok := NotifyKeys(q)
 		if !ok || !act[i] {
 			s.cfg.Logf("push: blocked %s without buttons: %s", j.msg.Tag, noButtonsReason(q, act[i]))
@@ -196,6 +201,42 @@ func noButtonsReason(q *answer.Question, canAct bool) string {
 	return "its options are not Allow once and Don't allow"
 }
 
+// askedBy names the subagent that asks q, "" when the main agent does.
+func askedBy(q *answer.Question) string {
+	if q == nil || q.Asker == nil {
+		return ""
+	}
+	return q.Asker.Who()
+}
+
+// wantsWhat is what it asks for, after its name in the title.
+func wantsWhat(q *answer.Question) string {
+	switch {
+	case q.Kind == answer.KindUnknown:
+		return "is waiting for you"
+	case q.Command != nil:
+		return "wants to run a command"
+	case q.Title == answer.TitleChange:
+		return "wants to change a file"
+	case q.Kind == answer.KindPermission:
+		return "asks for your OK"
+	}
+	return "asks you something"
+}
+
+// whereFrom is the body's last line: the session it belongs to, its workflow's
+// phase, and how many more wait.
+func whereFrom(q *answer.Question, a Agent) string {
+	line := agentTitle(a)
+	if g := q.Asker.Group; g != nil && g.Phase != "" {
+		line += " › " + g.Phase
+	}
+	if n := q.Asker.More; n > 0 {
+		line += fmt.Sprintf(" · %d more waiting", n)
+	}
+	return line
+}
+
 // questionBody is a blocked push's body: the command it wants to run, with
 // what the agent says about it, or the question it asks; "" for a question with neither (the plain body
 // stays).
@@ -204,7 +245,10 @@ func questionBody(q *answer.Question) string {
 	case q == nil || q.Kind == answer.KindUnknown:
 		return ""
 	case q.Command != nil && *q.Command != "":
-		body := "Wants to run: " + strings.TrimSpace(*q.Command)
+		body := strings.TrimSpace(*q.Command)
+		if askedBy(q) == "" { // else the title says so
+			body = "Wants to run: " + body
+		}
 		if q.Context != "" {
 			body += "\n" + q.Context // the agent's warning, or its reason
 		}
@@ -213,7 +257,7 @@ func questionBody(q *answer.Question) string {
 		// What it's about, whole or cut by the body's length: the diff, the
 		// path or the URL.
 		where := ""
-		if q.Title == "Allow this change?" {
+		if q.Title == answer.TitleChange {
 			where = " " + q.Where
 		}
 		return q.Title + where + "\n" + q.Context

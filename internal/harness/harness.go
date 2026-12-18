@@ -6,6 +6,7 @@ package harness
 
 import (
 	"encoding/json"
+	"slices"
 	"time"
 
 	"github.com/tsoporan/pocketewe/internal/answer"
@@ -57,6 +58,8 @@ const (
 	Execute Kind = "execute"
 	Fetch   Kind = "fetch"
 	Other   Kind = "other"
+	// Question is a question to you; the protocol has no word for it.
+	Question Kind = "question"
 )
 
 // Call is a tool call with no result yet.
@@ -73,12 +76,15 @@ type Call struct {
 
 // Ask is one request for an OK that a CLI's hook reported.
 type Ask struct {
-	Session string          `json:"session"`
-	Agent   string          `json:"agent,omitempty"` // Agent.ID
-	Type    string          `json:"type,omitempty"`  // Agent.Type
-	Tool    string          `json:"tool"`
-	Kind    Kind            `json:"kind"`
-	About   string          `json:"about,omitempty"` // Call.About
+	Session string `json:"session"`
+	Agent   string `json:"agent,omitempty"` // Agent.ID
+	Type    string `json:"type,omitempty"`  // Agent.Type
+	Tool    string `json:"tool"`
+	Kind    Kind   `json:"kind"`
+	About   string `json:"about,omitempty"` // Call.About
+	// Subject is what it is about in a few words: the command, the file, the
+	// address or the question.
+	Subject string          `json:"subject,omitempty"`
 	Input   json.RawMessage `json:"input,omitempty"`
 	Cwd     string          `json:"cwd,omitempty"`
 	At      time.Time       `json:"at"`
@@ -110,7 +116,7 @@ type Asker struct {
 	Agents   []Agent // one for ByHook and ByRecords, several for Ambiguous
 	Call     *Call   // the one call it is for; nil when that isn't certain
 	Cwd      string  // where it runs, when every call that fits agrees
-	Ask      *Ask    // the hook's report of it, when there is just one
+	Asks     []*Ask  // the hook's reports that fit it: one when that is certain
 }
 
 // Who finds who the prompt on screen is from, by the best evidence there is:
@@ -169,8 +175,10 @@ func Who(ad Adapter, screen string, s answer.Screen, sess *Session, asks []Ask) 
 			hooked = append(hooked, c)
 		}
 	}
+	// A report counts only when no other agent has the same call open: that one
+	// could be waiting too, its report lost.
 	ev := ByRecords
-	if len(hooked) > 0 {
+	if len(hooked) > 0 && !slices.ContainsFunc(fit, func(c candidate) bool { return c.ask == nil && c.agent.ID != hooked[0].agent.ID }) {
 		fit, ev = hooked, ByHook
 	}
 	if len(fit) == 0 {
@@ -182,9 +190,12 @@ func Who(ad Adapter, screen string, s answer.Screen, sess *Session, asks []Ask) 
 		}
 		return Asker{Evidence: ByScreen}
 	}
-	out := Asker{Evidence: ev, Call: &fit[0].call, Cwd: fit[0].call.Cwd, Ask: fit[0].ask}
+	out := Asker{Evidence: ev, Call: &fit[0].call, Cwd: fit[0].call.Cwd}
 	seen := map[string]bool{}
 	for _, c := range fit {
+		if c.ask != nil {
+			out.Asks = append(out.Asks, c.ask)
+		}
 		if !seen[c.agent.ID] {
 			seen[c.agent.ID] = true
 			out.Agents = append(out.Agents, c.agent)
@@ -197,7 +208,6 @@ func Who(ad Adapter, screen string, s answer.Screen, sess *Session, asks []Ask) 
 		if c.call.Cwd != out.Cwd {
 			out.Cwd = ""
 		}
-		out.Ask = nil
 		if len(out.Agents) > 1 || !sameJSON(c.call.Input, fit[0].call.Input) {
 			out.Call = nil // which one is up, the screen can't tell
 		}

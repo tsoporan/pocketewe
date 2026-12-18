@@ -1,11 +1,14 @@
 <script lang="ts">
-  import { ageLabel, kindOf } from "./lib/agents";
-  import type { Agent } from "./lib/protocol";
+  import { ageLabel, decisionSource, kindOf } from "./lib/agents";
+  import type { Agent, Decision } from "./lib/protocol";
   import { agentHash } from "./lib/route";
   import { linedUpLine } from "./lib/words";
 
-  /** lined: how many messages wait to go to this agent. */
-  let { agent, now, lined }: { agent: Agent; now: number; lined: number } = $props();
+  /**
+   * The agent, or one decision it waits on: then the row says what that is and
+   * who asks. lined: how many messages wait to go to this agent.
+   */
+  let { agent, decision, now, lined }: { agent: Agent; decision?: Decision; now: number; lined: number } = $props();
 
   const kind = $derived(kindOf(agent.status));
 </script>
@@ -23,8 +26,18 @@
     {/if}
   </span>
   <span class="text">
-    <span class="name">{agent.name}</span>
-    <span class={["line", kind]}>{agent.line}</span>
+    {#if decision}
+      <span class="name">{#if decision.command}Run <code>{decision.command}</code>{:else}{decision.title}{/if}</span>
+      <span class="line">{decisionSource(agent, decision)}</span>
+      {#if !decision.on_screen}
+        <span class="lined">Next, once the one before it is answered</span>
+      {:else if decision.more}
+        <span class="lined">{decision.more} more waiting behind it</span>
+      {/if}
+    {:else}
+      <span class="name">{agent.name}</span>
+      <span class={["line", kind]}>{agent.line}</span>
+    {/if}
     {#if lined > 0}
       <span class="lined">
         <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 3h8M2 6h8M2 9h5" stroke="#8e8e93" stroke-width="1.4" fill="none" stroke-linecap="round"></path></svg>
@@ -33,7 +46,7 @@
     {/if}
   </span>
   <span class="meta">
-    <span class="age">{ageLabel(agent, now)}</span>
+    <span class="age">{ageLabel(agent, now, decision?.at)}</span>
     <span class="ws">{agent.workspace_label}</span>
   </span>
   <svg class="chevron" width="8" height="14" viewBox="0 0 8 14" aria-hidden="true"><path d="M1.5 1.5L6.5 7l-5 5.5" stroke="#48484a" stroke-width="1.8" fill="none" stroke-linecap="round"></path></svg>
@@ -82,6 +95,11 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .name code {
+    font-family: ui-monospace, "JetBrains Mono", monospace;
+    font-size: 14px;
+    font-weight: 400;
   }
   .line {
     font-size: 14px;

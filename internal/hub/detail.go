@@ -134,21 +134,26 @@ func ago(d time.Duration) string {
 // question builds the blocked agent's question from its screen, with who asks
 // and the call it waits on from its session. epoch changes on every status
 // change the hub sees, so a second, identical prompt gets a new id.
-// The ask is the hook's report of it, when that is known.
-func (h *Hub) question(a herdr.Agent, epoch uint64, screen string, snap *transcript.Snapshot) (*answer.Question, *harness.Ask) {
+// Other asks the hook reported come with it.
+func (h *Hub) question(a herdr.Agent, epoch uint64, screen string, snap *transcript.Snapshot) askRead {
 	ad := h.adapters[a.Agent]
 	if ad == nil || snap == nil || a.AgentSession == nil {
-		return plainQuestion(a, epoch, screen, snap), nil
+		return askRead{q: plainQuestion(a, epoch, screen, snap)}
 	}
 	sess, err := ad.Session(a.AgentSession.Value)
 	if err != nil {
-		return plainQuestion(a, epoch, screen, snap), nil // logged when the snapshot was read
+		return askRead{q: plainQuestion(a, epoch, screen, snap)} // logged when the snapshot was read
 	}
 	s := answer.Parse(screen)
-	who := harness.Who(ad, screen, s, sess, h.asksOf(a, sess))
+	asks := h.asksOf(a, s, sess)
+	who := harness.Who(ad, screen, s, sess, asks)
 	q := answer.Build(a.PaneID, epoch, screen, pendingFor(who, s, snap))
 	q.Asker = asker(who, s, sess)
-	return &q, who.Ask
+	got := askRead{q: &q, queued: queuedBehind(asks, who, sess)}
+	if len(who.Asks) == 1 {
+		got.ask = who.Asks[0]
+	}
+	return got
 }
 
 // plainQuestion is question for a CLI without an adapter: the session's last

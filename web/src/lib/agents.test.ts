@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { ageLabel, applyPatch, fromSnapshot, nextWaiting, sections, waitingPosition } from "./agents";
-import type { Agent, Status } from "./protocol";
+import { ageLabel, applyPatch, decisionSource, fromSnapshot, nextWaiting, sections, waitingPosition } from "./agents";
+import type { Agent, Decision, Status } from "./protocol";
 
 const NOW = Date.parse("2026-11-20T12:00:00Z");
 
@@ -39,7 +39,7 @@ describe("sections", () => {
         agent("w4:p2", "idle", 0, 104),
       ],
     });
-    expect(sections(agents).map((s) => s.rows.map((r) => r.pane_id))).toEqual([
+    expect(sections(agents).map((s) => s.rows.map((r) => r.key))).toEqual([
       ["w1:p2", "w2:p2", "w3:p2", "w4:p1"],
       ["w4:p2", "w1:p3"],
     ]);
@@ -64,7 +64,7 @@ describe("sections", () => {
         agent("idle-22m", "idle", 1320),
       ],
     });
-    expect(sections(agents).map((s) => [s.title, s.rows.map((r) => r.pane_id)])).toEqual([
+    expect(sections(agents).map((s) => [s.title, s.rows.map((r) => r.key)])).toEqual([
       ["Needs you", ["ask-2m", "ask-6m", "done-40s"]],
       ["Working", ["work-b", "work-a"]],
       ["Idle", ["unknown-5m", "idle-22m", "idle-1h"]],
@@ -81,7 +81,7 @@ describe("sections", () => {
       workspaces: [],
       agents: [agent("b", "idle", 5), agent("a", "idle", 5)],
     });
-    expect(sections(agents).map((s) => [s.key, s.rows.map((r) => r.pane_id)])).toEqual([["idle", ["a", "b"]]]);
+    expect(sections(agents).map((s) => [s.key, s.rows.map((r) => r.key)])).toEqual([["idle", ["a", "b"]]]);
   });
 });
 
@@ -155,5 +155,32 @@ describe("the waiting queue", () => {
     const answered = applyPatch(agents, { type: "patch", agents: { "ask-2m": agent("ask-2m", "working", 0) } });
     expect(nextWaiting(answered, "ask-2m")).toBe("ask-6m");
     expect(nextWaiting(answered, "ask-6m")).toBeNull();
+  });
+});
+
+describe("decisions", () => {
+  const d = (id: string, over: Partial<Decision> = {}): Decision => ({ id, on_screen: false, title: "", command: `do ${id}`, at: "2026-12-18T09:00:00Z", ...over });
+  const blocked = (pane_id: string, decisions?: Decision[], over: Partial<Agent> = {}): Agent => ({ ...agent(pane_id, "blocked", 0), ...(decisions && { decisions }), ...over });
+
+  test("a blocked agent has a row for each decision, under one agent's order", () => {
+    const agents = Object.fromEntries(
+      [blocked("a", [d("one", { on_screen: true }), d("two")]), blocked("b"), { ...agent("c", "working", 0), decisions: [d("old")] }].map((a) => [a.pane_id, a]),
+    );
+    const [needs, working] = sections(agents);
+    expect(needs!.rows.map((r) => [r.key, r.decision?.command])).toEqual([["a", "do one"], ["a two", "do two"], ["b", undefined]]);
+    expect(working!.rows.map((r) => r.decision)).toEqual([undefined]);
+  });
+
+  test("N of M counts decisions, those without a row too", () => {
+    const agents = Object.fromEntries([blocked("a", [d("one", { on_screen: true, more: 2 })]), blocked("b", [d("x", { on_screen: true }), d("y")]), blocked("c")].map((a) => [a.pane_id, a]));
+    expect(waitingPosition(agents, "a")).toEqual({ index: 1, total: 6 });
+    expect(waitingPosition(agents, "b")).toEqual({ index: 4, total: 6 });
+    expect(waitingPosition(agents, "c")).toEqual({ index: 6, total: 6 });
+  });
+
+  test("where a decision comes from", () => {
+    const a = blocked("a", [], { name: "Offline mode" });
+    expect(decisionSource(a, d("1", { who: "settings-ui", group: "offline", phase: "Build" }))).toBe("settings-ui · Build · Offline mode");
+    expect(decisionSource(a, d("1"))).toBe("Offline mode");
   });
 });

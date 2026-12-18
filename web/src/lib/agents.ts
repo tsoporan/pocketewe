@@ -1,7 +1,7 @@
 // Pure data logic for the Agents list: applying server messages, grouping
 // into sections, ordering, age labels and the waiting queue. No DOM, no timers.
 
-import type { Agent, Patch, Snapshot, Status } from "./protocol";
+import type { Agent, Decision, Patch, Snapshot, Status } from "./protocol";
 
 export type Agents = Record<string, Agent>;
 
@@ -36,10 +36,24 @@ export function kindOf(status: Status): Kind {
 
 export type SectionKey = "needs" | "working" | "idle";
 
+/** A row of the list: an agent, or one of the decisions a blocked one waits on you for. */
+export interface Row {
+  key: string;
+  agent: Agent;
+  decision?: Decision;
+}
+
 export interface Section {
   key: SectionKey;
   title: string;
-  rows: Agent[];
+  rows: Row[];
+}
+
+/** An agent's rows: one for each decision, else the agent itself. */
+function rowsOf(agent: Agent): Row[] {
+  const decisions = agent.status === "blocked" ? (agent.decisions ?? []) : [];
+  if (decisions.length === 0) return [{ key: agent.pane_id, agent }];
+  return decisions.map((decision, i) => ({ key: i === 0 ? agent.pane_id : `${agent.pane_id} ${decision.id}`, agent, decision }));
 }
 
 const SECTIONS: { key: SectionKey; title: string }[] = [
@@ -72,15 +86,18 @@ export function sections(agents: Agents): Section[] {
   return SECTIONS.map(({ key, title }) => ({
     key,
     title,
-    rows: all.filter((a) => sectionOf(a.status) === key).sort(compare),
+    rows: all
+      .filter((a) => sectionOf(a.status) === key)
+      .sort(compare)
+      .flatMap(rowsOf),
   })).filter((s) => s.rows.length > 0);
 }
 
 /** "now" for working agents or under 10s, otherwise 40s, 2m, 1h, 3d since changed_at. */
-export function ageLabel(agent: Agent, now: number): string {
+export function ageLabel(agent: Agent, now: number, since = agent.changed_at): string {
   if (agent.status === "working") return "now";
   // Clamp: the phone's clock may run behind the server's.
-  const s = Math.max(0, Math.floor((now - Date.parse(agent.changed_at)) / 1000));
+  const s = Math.max(0, Math.floor((now - Date.parse(since)) / 1000));
   if (s < 10) return "now";
   if (s < 60) return `${s}s`;
   if (s < 3600) return `${Math.floor(s / 60)}m`;
@@ -95,11 +112,26 @@ function waiting(agents: Agents): Agent[] {
     .sort(compare);
 }
 
-/** "1 of 3 waiting": this agent's place among the blocked ones, or null if it isn't blocked. */
+/** How many decisions an agent waits on, with those that have no row of their own. */
+function decisionCount(agent: Agent): number {
+  const decisions = agent.decisions ?? [];
+  return Math.max(decisions.length, 1) + (decisions[0]?.more ?? 0);
+}
+
+/** "1 of 3 waiting": the place of this agent's open decision among all that wait, or null if it isn't blocked. */
 export function waitingPosition(agents: Agents, paneId: string): { index: number; total: number } | null {
-  const queue = waiting(agents);
-  const i = queue.findIndex((a) => a.pane_id === paneId);
-  return i < 0 ? null : { index: i + 1, total: queue.length };
+  let index = 0;
+  let total = 0;
+  for (const a of waiting(agents)) {
+    if (a.pane_id === paneId) index = total + 1;
+    total += decisionCount(a);
+  }
+  return index === 0 ? null : { index, total };
+}
+
+/** The line under a decision: who asks, its workflow's phase, and the session. "the main agent" says so where others run too. */
+export function decisionSource(agent: Agent, decision: Decision): string {
+  return [decision.who, decision.phase, agent.name].filter(Boolean).join(" · ");
 }
 
 /**
