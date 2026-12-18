@@ -245,10 +245,7 @@ func questionBody(q *answer.Question) string {
 	case q == nil || q.Kind == answer.KindUnknown:
 		return ""
 	case q.Command != nil && *q.Command != "":
-		body := strings.TrimSpace(*q.Command)
-		if askedBy(q) == "" { // else the title says so
-			body = "Wants to run: " + body
-		}
+		body := "Wants to run: " + strings.TrimSpace(*q.Command)
 		if q.Context != "" {
 			body += "\n" + q.Context // the agent's warning, or its reason
 		}

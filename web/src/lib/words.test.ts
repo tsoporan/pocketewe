@@ -1,11 +1,17 @@
-import { expect, test } from "bun:test";
-import type { QueueItem, QueueState, QuestionOption } from "./protocol";
+import { describe, expect, test } from "bun:test";
+import type { Asker, Question, QueueItem, QueueState, QuestionOption } from "./protocol";
 import {
   agoLabel,
   linkWords,
   cardLabel,
   replyChips,
+  askedAt,
+  groupLine,
   sameAsk,
+  samePrompt,
+  unknownAsker,
+  waitingLabel,
+  whoAsks,
   followLabel,
   clearBody,
   composerPlaceholder,
@@ -251,4 +257,50 @@ test("sameAsk compares what the sheet shows, not the id", () => {
   expect(sameAsk(ask, { ...ask, id: "2", led_here: "It looked around." })).toBe(true);
   expect(sameAsk(ask, { ...ask, command: "ls -la" })).toBe(false);
   expect(sameAsk(ask, { ...ask, title: "Allow this change?", command: null, context: "2 +gamma" })).toBe(false);
+});
+
+describe("who asks", () => {
+  const one: Asker = { evidence: "hook", agents: [{ name: "settings-ui" }] };
+
+  test("in a title", () => {
+    expect(whoAsks(one)).toBe("settings-ui");
+    expect(whoAsks({ evidence: "ambiguous", agents: [{ name: "cache" }, { name: "sync" }] })).toBe("cache or sync");
+    expect(whoAsks({ evidence: "ambiguous", agents: ["a", "b", "c", "d"].map((name) => ({ name })) })).toBe("One of 4 agents");
+    expect(whoAsks({ evidence: "screen", kind: "general-purpose agent" })).toBe("A general-purpose agent");
+    expect(whoAsks({ evidence: "hook", main: true })).toBe("");
+    expect(whoAsks(undefined)).toBe("");
+  });
+
+  test("the status line", () => {
+    const now = Date.parse("2026-12-18T09:04:30Z");
+    expect(waitingLabel(one, "2026-12-18T09:02:00Z", now)).toBe("settings-ui is waiting for you · 2 min");
+    expect(waitingLabel(undefined, "2026-12-18T09:02:00Z", now)).toBe("Waiting for you · 2 min");
+    expect(waitingLabel({ evidence: "ambiguous", agents: [{ name: "cache" }, { name: "sync" }] }, "2026-12-18T09:02:00Z", now)).toBe("One of 2 agents is waiting for you · 2 min");
+  });
+
+  test("it says so when it isn't known", () => {
+    expect(unknownAsker({ evidence: "screen", kind: "Explore agent" })).toBe("An Explore agent asks. It can't be told which one.");
+    expect(unknownAsker({ evidence: "screen" })).toBe("It can't be told which agent asks.");
+    expect(unknownAsker({ evidence: "screen", main: true })).toBe("");
+    expect(unknownAsker({ evidence: "hook", agents: [] })).toBe("");
+  });
+
+  test("the group, those that ask first when it's long", () => {
+    expect(groupLine({ name: "w", agents: [{ name: "cache", state: "done" }, { name: "ui", state: "asking" }] })).toBe("2 agents: cache done, ui asking");
+    const many = ["a", "b", "c", "d", "e", "f"].map((name) => ({ name, state: name === "f" ? ("asking" as const) : ("done" as const) }));
+    expect(groupLine({ name: "w", agents: many })).toBe("6 agents: f asking, a done, b done, c done, d done, 1 more");
+  });
+
+  test("when you asked", () => {
+    const now = new Date(2026, 11, 18, 15, 0).getTime();
+    expect(askedAt(new Date(2026, 11, 18, 9, 2).toISOString(), now)).toMatch(/^0?9:02/);
+    expect(askedAt(new Date(2026, 11, 17, 9, 2).toISOString(), now)).toMatch(/17.*9:02/);
+  });
+
+  test("an identical prompt that came up later is another", () => {
+    const q = { id: "1", kind: "permission", title: "t", where: "", command: "ls", led_here: null, options: [], at: "2026-12-18T09:00:00Z" } as Question;
+    expect(samePrompt(q, { ...q, id: "2" })).toBe(true);
+    expect(samePrompt(q, { ...q, id: "2", at: "2026-12-18T09:00:05Z" })).toBe(false);
+    expect(samePrompt({ ...q, at: undefined }, { ...q, id: "2" })).toBe(true);
+  });
 });

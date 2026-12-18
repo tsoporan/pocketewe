@@ -25,13 +25,16 @@ func TestAskerOfWorkflow(t *testing.T) {
 	s := answer.Screen{Command: "bun add idb-keyval", Pos: 1, Of: 3, From: answer.From{Other: true, Group: "offline-mode"}}
 	who := harness.Asker{Evidence: harness.ByHook, Agents: []harness.Agent{ui}, Call: call}
 
-	got := asker(who, s, sess)
+	got := asker(who, s, sess, nil)
 	if got.Main || got.You != "Add offline mode" || !got.YouAt.Equal(at) || got.Why != call.Why || got.More != 2 || len(got.Agents) != 1 || got.Agents[0].Name != "settings-ui" {
 		t.Errorf("asker %+v", got)
 	}
 	if g := got.Group; g == nil || g.Name != "offline-mode" || g.Phase != "Build" || len(g.Agents) != 3 ||
 		g.Agents[0] != (answer.GroupAgent{Name: "cache", State: "done"}) || g.Agents[1].State != "asking" || g.Agents[2].State != "working" {
 		t.Errorf("group %+v", g)
+	}
+	if g := asker(who, s, sess, []harness.Ask{{Agent: "c"}}).Group; g.Agents[2].State != "asking" {
+		t.Errorf("sync waits behind it: %+v", g.Agents)
 	}
 	snap := &transcript.Snapshot{Cwd: "/home/dev/main", Pending: &transcript.Pending{LedHere: "The main agent's words.", Command: "make"}}
 	if p := pendingFor(who, s, snap); p.Command != "bun add idb-keyval" || p.Cwd != "~/offline" && p.Cwd != "/home/dev/offline" && p.Cwd != transcript.ShortDir("/home/dev/offline") || p.LedHere == "The main agent's words." {
@@ -43,7 +46,7 @@ func TestAskerOfWorkflow(t *testing.T) {
 			t.Errorf("%s: pending %+v", who.Evidence, p)
 		}
 	}
-	if got := asker(harness.Asker{Evidence: harness.ByScreen}, s, sess); got.Kind != `"offline-mode" workflow` || got.Main || got.Known() {
+	if got := asker(harness.Asker{Evidence: harness.ByScreen}, s, sess, nil); got.Kind != `"offline-mode" workflow` || got.Main || got.Known() {
 		t.Errorf("by the screen alone: %+v", got)
 	}
 }
@@ -101,7 +104,7 @@ func TestAnsweredAskDoesNotClaimTheNext(t *testing.T) {
 		t.Fatalf("asks %+v", got)
 	}
 	ask := h.asks["w1:p1"][0]
-	h.askedLocked(r, askRead{q: &answer.Question{Kind: answer.KindPermission, Prompt: answer.ID("w1:p1", 0, first)}, ask: &ask})
+	h.askedLocked(r, askRead{q: &answer.Question{Kind: answer.KindPermission, Prompt: answer.PromptID("w1:p1", first)}, ask: &ask})
 	if got := h.asksOf(a, answer.Screen{Kind: answer.KindUnknown}, sess); len(got) != 1 {
 		t.Error("a screen that couldn't be read ended the ask")
 	}

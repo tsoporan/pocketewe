@@ -21,15 +21,17 @@
     prLabel,
     removeErrorText,
     replyChips,
-    sameAsk,
+    samePrompt,
     sentLabel,
     sentSub,
     statusLabel,
+    waitingLabel,
   } from "./lib/words";
   import AnswerSheet from "./AnswerSheet.svelte";
   import ClearSheet from "./ClearSheet.svelte";
   import LastMessage from "./LastMessage.svelte";
   import { imageText, prepareImage, uploadImage, withImages, type UploadResult } from "./lib/images";
+  import Origin from "./Origin.svelte";
   import { splitQuestion } from "./lib/message";
   import { usage } from "./lib/usage";
   import QuickKeys from "./QuickKeys.svelte";
@@ -105,7 +107,7 @@
   $effect(() => {
     if (!sent) movedOn = false;
     else if (!question) movedOn = true;
-    else if (question.id !== sent.question.id && (movedOn || (question.kind !== "unknown" && !sameAsk(question, sent.question)))) sent = null;
+    else if (question.id !== sent.question.id && (movedOn || (question.kind !== "unknown" && !samePrompt(question, sent.question)))) sent = null;
   });
 
   const shown = $derived(
@@ -553,7 +555,7 @@
             <span class="state">Working again</span>
           {:else if shown}
             <span class="dot blocked"></span>
-            <span class="state blocked">{statusLabel("blocked", detail?.status_since ?? agent.changed_at, now)}</span>
+            <span class="state blocked">{waitingLabel(shown.asker, shown.at ?? detail?.status_since ?? agent.changed_at, now)}</span>
           {:else}
             {#if agent.status === "working"}
               <svg class="spin" width="16" height="16" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7" stroke="#3a3a3c" stroke-width="2" fill="none"></circle><path d="M9 2a7 7 0 0 1 7 7" stroke="#e6fb04" stroke-width="2" fill="none" stroke-linecap="round"></path></svg>
@@ -567,15 +569,20 @@
             <span class={["state", agent.status]}>{statusLabel(agent.status, detail?.status_since ?? agent.changed_at, now)}</span>
           {/if}
         </div>
+        <!-- Over a question, what led to it needs the room. -->
+        {#if !questionUp}
         <div class="where">
           <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M1.5 3.5a1 1 0 0 1 1-1h3l1.5 1.5h4.5a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z" stroke="#8e8e93" stroke-width="1.3" fill="none" stroke-linejoin="round"></path></svg>
           <span class="sr">Workspace</span>
           <span class="ws">{agent.workspace_label}</span>
         </div>
+        {/if}
       </header>
 
       {#if shown && questionUp}
-        {#if shown.led_here}
+        {#if shown.asker}
+          <Origin asker={shown.asker} {now} />
+        {:else if shown.led_here}
           <section aria-label="What led here" class="card led">
             <span class="label">WHAT LED HERE</span>
             <p>{shown.led_here}</p>
@@ -970,7 +977,7 @@
   }
   .scroll.answer {
     padding: 6px 16px 16px;
-    gap: 18px;
+    gap: 12px;
   }
   .gone {
     margin: 0;
@@ -994,10 +1001,17 @@
   }
   .status {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: 2px 8px;
     font-size: 15px;
+  }
+  .status .state {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .status > :not(.state) {
+    flex: none;
   }
   .dot {
     width: 8px;

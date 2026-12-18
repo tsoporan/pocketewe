@@ -4,6 +4,7 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"regexp"
 	"slices"
@@ -79,6 +80,7 @@ func (s *Server) SetScreen(paneID, text string) error {
 	if err != nil {
 		return err
 	}
+	delete(s.queued, paneID)
 	s.screens[paneID] = text
 	a.Revision++
 	return nil
@@ -149,6 +151,59 @@ type promptQueue struct {
 	screens []string
 	guard   time.Duration // a digit this soon after a prompt appears is ignored
 	since   time.Time     // when the first appeared
+	cursor  int           // the option it is on, from 1
+	open    bool          // its note field is open (tab), with note in it
+	note    string
+	notes   []string // the notes answered with
+}
+
+// render is the first screen with the cursor, and the note field, as they are.
+func (q *promptQueue) render() string {
+	screen := q.screens[0]
+	if q.cursor > 1 {
+		screen = strings.Replace(screen, " ❯ 1. ", "   1. ", 1)
+		screen = strings.Replace(screen, fmt.Sprintf("   %d. ", q.cursor), fmt.Sprintf(" ❯ %d. ", q.cursor), 1)
+	}
+	if q.open {
+		text := q.note
+		if text == "" {
+			text = "and tell Claude what to do differently"
+		}
+		screen = strings.Replace(screen, fmt.Sprintf(" ❯ %d. No", q.cursor), fmt.Sprintf(" ❯ %d. No, %s", q.cursor, text), 1)
+		screen = amendHint.ReplaceAllString(screen, "")
+	}
+	return screen
+}
+
+// amendHint is the footer's hint, as Claude Code words it now and did before.
+var amendHint = regexp.MustCompile(`(?i)tab to amend · | · tab to amend`)
+
+// key handles a key on the first prompt, and reports whether it answered it.
+func (q *promptQueue) key(k string) bool {
+	isDigit := len(k) == 1 && k[0] >= '1' && k[0] <= '9'
+	switch {
+	case q.open && k == "enter":
+		q.notes = append(q.notes, q.note)
+		return true
+	case q.open && isDigit:
+		q.note += k // typed into the field
+	case k == "down":
+		q.cursor++
+	case k == "up" && q.cursor > 1:
+		q.cursor--
+	case k == "tab" && strings.Contains(q.screens[0], fmt.Sprintf(" %d. No\n", q.cursor)):
+		q.open = true
+	case isDigit:
+		return time.Since(q.since) >= q.guard
+	}
+	return false
+}
+
+// Notes are the notes a pane's prompts (SetPrompts) were answered with.
+func (s *Server) Notes(paneID string) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.notes[paneID])
 }
 
 // SetPrompts puts several prompts in a blocked pane, as when Claude Code's
@@ -162,14 +217,14 @@ func (s *Server) SetPrompts(paneID string, guard time.Duration, screens ...strin
 	if _, err := s.agent(paneID); err != nil {
 		return err
 	}
-	s.queued[paneID] = &promptQueue{screens: screens, guard: guard, since: time.Now()}
+	s.queued[paneID] = &promptQueue{screens: screens, guard: guard, since: time.Now(), cursor: 1}
 	return nil
 }
 
 // screen returns the text agent.read shows for a. Callers hold s.mu.
 func (s *Server) screen(a *herdr.Agent) string {
 	if q := s.queued[a.PaneID]; q != nil {
-		return q.screens[0]
+		return q.render()
 	}
 	if text, ok := s.screens[a.PaneID]; ok {
 		return text
@@ -362,15 +417,27 @@ func (s *Server) sendKeys(raw json.RawMessage) (any, *errorBody) {
 		s.askKeys(a, f, p.Keys)
 		return map[string]any{"type": "ok"}, nil
 	}
+	if a.AgentStatus == herdr.StatusBlocked && s.queued[a.PaneID] == nil && !s.sticky[a.PaneID] {
+		if screen := s.screen(a); strings.Contains(strings.ToLower(screen), "tab to amend") {
+			s.queued[a.PaneID] = &promptQueue{screens: []string{screen}, cursor: 1}
+		}
+	}
 	for _, k := range p.Keys {
 		isDigit := len(k) == 1 && k[0] >= '0' && k[0] <= '9'
 		stop := k == "esc" || k == "escape" || k == "ctrl+c"
 		queue := s.queued[a.PaneID]
 		switch {
-		case queue != nil && isDigit && time.Since(queue.since) < queue.guard:
-		case queue != nil && isDigit && len(queue.screens) > 1:
-			queue.screens, queue.since = queue.screens[1:], time.Now()
-			a.Revision++
+		case queue != nil && !stop:
+			if !queue.key(k) {
+				break
+			}
+			s.notes[a.PaneID] = append(s.notes[a.PaneID], queue.notes...)
+			if len(queue.screens) > 1 {
+				*queue = promptQueue{screens: queue.screens[1:], guard: queue.guard, since: time.Now(), cursor: 1}
+				a.Revision++
+			} else {
+				s.setStatus(a, herdr.StatusWorking)
+			}
 		case a.AgentStatus == herdr.StatusBlocked && isDigit && !s.sticky[a.PaneID]:
 			s.setStatus(a, herdr.StatusWorking)
 		case stop && (a.AgentStatus == herdr.StatusBlocked || a.AgentStatus == herdr.StatusWorking):
@@ -393,7 +460,9 @@ func (s *Server) sendText(raw json.RawMessage) (any, *errorBody) {
 		return nil, &errorBody{Code: herdr.CodePaneNotFound, Message: "pane " + p.PaneID + " not found"}
 	}
 	s.logInput(Input{Method: "pane.send_text", PaneID: a.PaneID, Text: p.Text})
-	if f := s.askFor(a); f != nil {
+	if q := s.queued[a.PaneID]; q != nil && q.open {
+		q.note += p.Text
+	} else if f := s.askFor(a); f != nil {
 		s.askText(f, p.Text)
 	}
 	return map[string]any{"type": "ok"}, nil

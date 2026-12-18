@@ -43,6 +43,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -77,6 +78,29 @@ type Asker struct {
 	More int `json:"more,omitempty"`
 }
 
+// PlainName makes a name an agent was given safe to show beside a button: on
+// one line, without characters that draw nothing or turn the text around, and
+// short enough that what follows it is still seen. A model wrote it.
+func PlainName(s string) string {
+	s = strings.Map(func(r rune) rune {
+		switch {
+		case unicode.IsSpace(r):
+			return ' '
+		case !unicode.IsPrint(r), strings.ContainsRune("\u115f\u1160\u2800\u3164\uffa0", r):
+			return -1
+		}
+		return r
+	}, s)
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > maxName {
+		return strings.TrimRight(string(r[:maxName-1]), " ") + "…"
+	}
+	return s
+}
+
+// maxName bounds PlainName, in characters.
+const maxName = 40
+
 // Known reports whether it is certain who asks.
 func (a *Asker) Known() bool { return a.Evidence == "hook" || a.Evidence == "records" }
 
@@ -92,6 +116,9 @@ func (a *Asker) Who() string {
 	}
 	switch n := len(names); {
 	case n == 0 && a.Kind != "":
+		if strings.ContainsAny(strings.TrimLeft(a.Kind, `"`)[:1], "aeiouAEIOU") {
+			return "An " + a.Kind
+		}
 		return "A " + a.Kind
 	case n > 3:
 		return fmt.Sprintf("One of %d agents", n)
@@ -180,12 +207,17 @@ type Question struct {
 	// digit is sent: Codex's question queued under its work (shift+left).
 	// The digit goes only once the screen shows it (Opened).
 	Open []string `json:"-"`
-	// Prompt is the ID without the hub's epoch: what the screen shows, the
-	// same however often the hub re-lists. Seen is when the hub first saw it
-	// there since the agent's status last changed. Together they tell whether
-	// an answered prompt is still up.
+	// Prompt is PromptID: what the screen asks, the same however often the hub
+	// re-lists. Seen is when the hub first saw it there since the agent's
+	// status last changed. Together they tell whether an answered prompt is
+	// still up, and an identical one that follows from it.
 	Prompt string    `json:"-"`
-	Seen   time.Time `json:"-"`
+	Seen   time.Time `json:"at"`
+	// Amend is set when a note can go with a No (see note.go), and Amending
+	// when its field is open already, at the computer: a digit would be typed
+	// into it.
+	Amend    bool `json:"-"`
+	Amending bool `json:"-"`
 }
 
 // Pending is what the transcript knows about the call waiting on the user.
@@ -731,11 +763,13 @@ func Build(paneID string, seq uint64, screen string, p Pending) Question {
 	q := Question{
 		Open:    open,
 		ID:      ID(paneID, seq, s),
-		Prompt:  ID(paneID, 0, s),
+		Prompt:  PromptID(paneID, s),
+		Amend:   s.Kind == KindPermission && CanAmend(screen),
 		Kind:    s.Kind,
 		Where:   p.Cwd,
 		Options: []Option{},
 	}
+	q.Amending = s.Kind == KindPermission && amending(screen)
 	if led := cmp.Or(p.LedHere, p.Description); led != "" {
 		q.LedHere = &led
 	}
@@ -878,15 +912,27 @@ func plainPermission(o *Option, bash, edit bool) {
 // double tap can't answer it. So does its place among the prompts waiting in
 // the pane, which is all that tells two agents' identical asks apart on
 // screen; how many wait is left out. The ❯ position and the transcript are
-// left out too, so re-reading an unchanged prompt gives the same id.
+// left out too, so re-reading an unchanged prompt gives the same id; so is
+// what a note field holds ("No, use …").
 func ID(paneID string, seq uint64, s Screen) string {
 	parts := []any{paneID, seq, s.Kind, s.Tool, s.Prompt, s.Target, s.Command, s.Context, s.Dialog, s.Pos}
 	for _, o := range s.Options {
+		if s.Kind == KindPermission && (o.Label == "No" || strings.HasPrefix(o.Label, "No, ")) {
+			parts = append(parts, o.Key, "No")
+			continue
+		}
 		parts = append(parts, o.Key, o.Label, o.Detail)
 	}
 	b, _ := json.Marshal(parts) // strings and numbers only; cannot fail
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:12])
+}
+
+// PromptID identifies what a prompt asks, without its options: they change
+// while someone types a note into one.
+func PromptID(paneID string, s Screen) string {
+	s.Options = nil
+	return ID(paneID, 0, s)
 }
 
 // dialogFooters are the key hints an agent draws under a dialog that takes

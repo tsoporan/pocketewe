@@ -285,6 +285,10 @@ export interface Question {
   steps?: QuestionStep[];
   /** Set on the review step after the last of several questions. */
   review?: ReviewItem[];
+  /** Who asks and why; absent for a CLI whose sessions aren't told apart yet, and in old servers. */
+  asker?: Asker;
+  /** When this prompt came up (RFC3339); an identical one after it has another time. Absent in old servers. */
+  at?: string;
 }
 
 export interface Detail {

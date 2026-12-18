@@ -125,7 +125,7 @@ func TestBuildFixtures(t *testing.T) {
 			if len(got.ID) != 24 {
 				t.Errorf("ID = %q, want 24 hex digits", got.ID)
 			}
-			got.ID, got.Prompt = "", ""
+			got.ID, got.Prompt, got.Amend = "", "", false
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("Build:\n got %s\nwant %s", show(got), show(tc.want))
 			}

@@ -30,7 +30,7 @@
       <span class="name">{#if decision.command}Run <code>{decision.command}</code>{:else}{decision.title}{/if}</span>
       <span class="line">{decisionSource(agent, decision)}</span>
       {#if !decision.on_screen}
-        <span class="lined">Next, once the one before it is answered</span>
+        <span class="lined">Waits behind the one above</span>
       {:else if decision.more}
         <span class="lined">{decision.more} more waiting behind it</span>
       {/if}

@@ -1,6 +1,6 @@
 // The plain words the agent view and the answer sheet show. Pure functions.
 
-import type { QueueItem, Question, QuestionOption, Status } from "./protocol";
+import type { Asker, Question, QuestionOption, QueueItem, Status } from "./protocol";
 import type { RequestError } from "./socket";
 
 /** "under a minute", "14 min", "2 h 5 min", "3 d". */
@@ -280,6 +280,53 @@ export function deskLabel(minutes: number): string {
 export function deskCaption(minutes: number): string {
   if (minutes === 0) return "Pushes go out even while you're at the computer.";
   return `Switching panes in herdr, or typing to an agent there, counts as being at the computer for ${minutes} minutes. Finished agents wait until then, and come as one push if you haven't looked at them. A question waits only if you're at that agent.`;
+}
+
+const withArticle = (kind: string) => `${/^\W*[aeiou]/i.test(kind) ? "An" : "A"} ${kind}`;
+
+/** Who a question is from, for a title: the subagent, those that might, or "" for the main agent and when it isn't known. */
+export function whoAsks(asker: Asker | undefined): string {
+  if (!asker || asker.main) return "";
+  const names = (asker.agents ?? []).map((a) => a.name);
+  if (names.length > 3) return `One of ${names.length} agents`;
+  if (names.length > 0) return names.join(" or ");
+  return asker.kind ? withArticle(asker.kind) : "";
+}
+
+/** The status line over a decision: "settings-ui is waiting for you · 2 min", or "One of 2 agents is …" when it isn't certain. */
+export function waitingLabel(asker: Asker | undefined, since: string, now: number): string {
+  const n = asker?.agents?.length ?? 0;
+  const who = n > 1 ? `One of ${n} agents` : whoAsks(asker);
+  return `${who ? `${who} is waiting for you` : "Waiting for you"} · ${durationLabel(now - Date.parse(since))}`;
+}
+
+/** What to say when only the screen tells of who asks; "" when it is known. */
+export function unknownAsker(asker: Asker): string {
+  if (asker.evidence !== "screen" || asker.main) return "";
+  return asker.kind ? `${withArticle(asker.kind)} asks. It can't be told which one.` : "It can't be told which agent asks.";
+}
+
+/** "3 agents: cache done, sync working, settings-ui asking", those that ask first when there are many. */
+export function groupLine(group: NonNullable<Asker["group"]>): string {
+  const SHOWN = 5;
+  const n = group.agents.length;
+  const order = { asking: 0, working: 1, done: 2 };
+  const list = n > SHOWN ? [...group.agents].sort((a, b) => order[a.state] - order[b.state]).slice(0, SHOWN) : group.agents;
+  const more = n > list.length ? `, ${n - list.length} more` : "";
+  return `${n} ${n === 1 ? "agent" : "agents"}: ${list.map((a) => `${a.name} ${a.state}`).join(", ")}${more}`;
+}
+
+/** When you sent a prompt: "9:02" today, else with the day. */
+export function askedAt(iso: string, now: number): string {
+  const at = new Date(iso);
+  const time = at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (at.toDateString() === new Date(now).toDateString()) return time;
+  return `${at.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })}, ${time}`;
+}
+
+/** Whether two questions are the same prompt, read twice: an identical one that came up later isn't. */
+export function samePrompt(a: Question, b: Question): boolean {
+  return a.at && b.at ? a.at === b.at : sameAsk(a, b);
 }
 
 /** Whether two questions read the same on the screen, whatever their ids. */

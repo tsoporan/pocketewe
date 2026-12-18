@@ -97,15 +97,15 @@ func queuedBehind(asks []harness.Ask, who harness.Asker, sess *harness.Session) 
 			if a.ID != ask.Agent || a.ID == "" {
 				continue
 			}
-			d.Who, d.Phase = agentName(a), a.Phase
+			d.Who, d.Phase = agentName(a), answer.PlainName(a.Phase)
 			for _, g := range sess.Groups {
 				if g.ID == a.Group {
-					d.Group = g.Name
+					d.Group = answer.PlainName(g.Name)
 				}
 			}
 		}
 		if d.Who == "" && ask.Agent != "" {
-			d.Who = ask.Type + " agent" // its records aren't there yet
+			d.Who = answer.PlainName(ask.Type) + " agent" // its records aren't there yet
 		}
 		out = append(out, d)
 	}

@@ -148,7 +148,15 @@ func (h *Hub) question(a herdr.Agent, epoch uint64, screen string, snap *transcr
 	asks := h.asksOf(a, s, sess)
 	who := harness.Who(ad, screen, s, sess, asks)
 	q := answer.Build(a.PaneID, epoch, screen, pendingFor(who, s, snap))
-	q.Asker = asker(who, s, sess)
+	q.Asker = asker(who, s, sess, asks)
+	if !q.Asker.Main && !q.Amend {
+		// A message sent afterwards would go to the main agent.
+		for i := range q.Options {
+			if o := &q.Options[i]; o.NeedsNote && !o.Own {
+				o.NeedsNote, o.Sub = false, ""
+			}
+		}
+	}
 	got := askRead{q: &q, queued: queuedBehind(asks, who, sess)}
 	if len(who.Asks) == 1 {
 		got.ask = who.Asks[0]

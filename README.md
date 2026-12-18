@@ -84,7 +84,19 @@ The same rule holds for every agent: **an action needs its context**. The app of
 | An answer | The whole question | A button per choice, or your own answer |
 | Anything the app can't read whole | The agent's screen | Keys and the terminal |
 
-A notification is smaller, so it gets Allow once and Don't allow only when the whole command fits in it. A prompt from an agent or a version the app hasn't met starts in the last row, not with a guess.
+A notification is smaller, so it gets Allow once and Don't allow only when the whole command fits in it and it's certain which agent asks. A prompt from an agent or a version the app hasn't met starts in the last row, not with a guess.
+
+### Who is asking
+
+An agent can start others, and any of them can ask while the rest work on. For Claude Code, the app shows where a question came from: your prompt, the workflow and its phase, the subagent and its task, what it said just before it asked, and the folder its command runs in. When several ask at once, each gets a row in the list and an alert of its own, and they're answered in the order the agent shows them. A note with Don't allow goes to the subagent that asked.
+
+pocketewe works this out from the prompt on screen and the session's own files. When two agents ask for the same thing, or the files don't have the call yet, that isn't enough, and the app says it can't tell. Claude Code's own hook knows, so there is an integration for it:
+
+```sh
+pocketewe integration install     # also: status, uninstall
+```
+
+It puts a small script in Claude Code's `hooks/` folder and one `PermissionRequest` entry in its `settings.json`; the rest of the file stays as it is, with a copy beside it. The script tells the pocketewe on this computer which agent asks and for what, over a socket only you can open. It never answers for you, Claude Code doesn't wait for it, and nothing it passes on is written to disk. Sessions that are open pick it up by themselves. Install it again if you move the `pocketewe` binary.
 
 ## How it works
 

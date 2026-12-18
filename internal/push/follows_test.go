@@ -72,7 +72,7 @@ func TestAlertNamesWhoAsks(t *testing.T) {
 	if got.Title != "settings-ui wants to run a command" || got.Name != "settings-ui" || got.Answer == nil {
 		t.Errorf("payload %+v", got)
 	}
-	if lines := strings.Split(got.Body, "\n"); len(lines) != 2 || lines[0] != "rm -rf dist && bun run build" || lines[1] != agentTitle(blocked(2))+" › Build · 2 more waiting" {
+	if lines := strings.Split(got.Body, "\n"); len(lines) != 2 || lines[0] != "Wants to run: rm -rf dist && bun run build" || lines[1] != agentTitle(blocked(2))+" › Build · 2 more waiting" {
 		t.Errorf("body %q", got.Body)
 	}
 

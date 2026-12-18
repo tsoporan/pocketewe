@@ -4,6 +4,7 @@
   // note closed and empty.
   import type { Question, QuestionOption } from "./lib/protocol";
   import { usage } from "./lib/usage";
+  import { whoAsks } from "./lib/words";
   import QuickKeys from "./QuickKeys.svelte";
 
   let {
@@ -52,9 +53,13 @@
   const reviewing = $derived(!!question.review);
   const current = $derived(reviewing ? steps.length : steps.findIndex((s) => !s.done));
   const several = $derived(steps.length > 1);
+  // The subagent a note goes to; "" when the main agent asks.
+  const who = $derived(whoAsks(question.asker));
   const foot = $derived(
     question.kind === "permission"
-      ? "Read from the agent's screen. Your choice is sent as the matching option number."
+      ? who && question.options.some((o) => o.needs_note)
+        ? `A note with Don’t allow goes to ${who}.`
+        : "Read from the agent's screen. Your choice is sent as the matching option number."
       : reviewing
         ? "Read from the agent's review step."
         : several
@@ -150,7 +155,7 @@
       <button type="button" class="term-open" onclick={onterminal}>Open the terminal</button>
       <span class="foot">Couldn't read this for sure. Check the agent's screen above; keys go straight to the agent.</span>
     {:else}
-      <div class="options">
+      <div class={["options", question.kind === "permission" && question.options.length > 2 && "tight"]}>
         {#each question.options as o (o.key)}
           <button type="button" class={["option", o.primary && "primary", o.own && "own"]} disabled={busy} onclick={() => pick(o)}>
             <span class="label">{o.own ? `${o.label}…` : o.label}</span>
@@ -166,7 +171,7 @@
           <input
             id="instead"
             type="text"
-            placeholder={denying.own ? "Your own answer" : "What should it do instead?"}
+            placeholder={denying.own ? "Your own answer" : `What should ${who || "it"} do instead?`}
             autocomplete="off"
             bind:value={note}
             {@attach (node) => node.focus()}
@@ -174,8 +179,10 @@
           <button type="submit" disabled={busy || (denying.own && !note.trim())}>Send</button>
         </form>
       {/if}
-      <span class="foot">{foot}</span>
-      <button type="button" class="term-link" onclick={onterminal}>Show terminal</button>
+      <div class="base">
+        <span class="foot">{foot}</span>
+        <button type="button" class="term-link" onclick={onterminal}>Show terminal</button>
+      </div>
     {/if}
   </section>
 {/if}
@@ -184,10 +191,10 @@
   .sheet {
     background: #1c1c1e;
     border-radius: 24px 24px 0 0;
-    padding: 10px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 10px;
     box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.7);
     max-height: 85dvh;
     box-sizing: border-box;
@@ -372,6 +379,32 @@
     flex-direction: column;
     gap: 8px;
   }
+  /* An approval leaves room for what led to it: the wider and narrower choices
+     sit side by side under Allow once, each still saying what it covers. */
+  .options.tight {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tight .option {
+    min-height: 48px;
+    padding: 8px 12px;
+    justify-content: flex-start;
+  }
+  .tight .option.primary,
+  .tight .option:last-child:nth-child(even) {
+    grid-column: 1 / -1;
+  }
+  .tight .option.primary {
+    padding: 8px 16px;
+  }
+  .tight .option:not(.primary) .label {
+    font-size: 15px;
+  }
+  .tight .option:not(.primary) .sub {
+    font-size: 12px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
   .option {
     min-height: 58px;
     border-radius: 14px;
@@ -450,6 +483,19 @@
     font-size: 15px;
     font-weight: 600;
     cursor: pointer;
+  }
+  .base {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .base .foot {
+    flex: 1;
+    min-width: 0;
+    text-align: left;
+  }
+  .base .term-link {
+    flex: none;
   }
   .foot {
     font-size: 12px;

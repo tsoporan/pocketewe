@@ -88,3 +88,51 @@ func TestSameCommand(t *testing.T) {
 		}
 	}
 }
+
+func TestPlainName(t *testing.T) {
+	for in, want := range map[string]string{
+		"settings-ui":          "settings-ui",
+		" make\nleft\tfile ":   "make left file",
+		"safe\u202eelif\u200b": "safeelif",
+		"\u3164\u2800":         "",
+		"Überprüfe die Größe":  "Überprüfe die Größe",
+		"Nothing to worry about, this only lists files and": "Nothing to worry about, this only lists…",
+	} {
+		if got := PlainName(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}
+
+// The note field as Claude Code draws it, step by step.
+func TestNoteField(t *testing.T) {
+	closed := readScreen(t, "claude-bash-queued.txt")
+	onNo := strings.Replace(strings.Replace(closed, " ❯ 1. Yes", "   1. Yes", 1), "   3. No", " ❯ 3. No", 1)
+	empty := strings.Replace(strings.Replace(onNo, "❯ 3. No", "❯ 3. No, and tell Claude what to do differently", 1), "tab to amend · ", "", 1)
+	typed := strings.Replace(empty, "and tell Claude what to do differently", "use pnpm", 1)
+	for name, c := range map[string]struct {
+		screen, cursor string
+		can, open      bool
+		note           string
+	}{
+		"closed": {closed, "1", true, false, ""}, "on No": {onNo, "3", true, false, ""},
+		"empty": {empty, "3", false, true, ""}, "typed": {typed, "3", false, true, "use pnpm"},
+	} {
+		note, open := NoteBox(c.screen, "3")
+		if Cursor(c.screen) != c.cursor || CanAmend(c.screen) != c.can || open != c.open || note != c.note {
+			t.Errorf("%s: cursor %q, can %v, open %v, note %q", name, Cursor(c.screen), CanAmend(c.screen), open, note)
+		}
+		q := Build("p", 1, c.screen, Pending{})
+		if q.ID != Build("p", 1, closed, Pending{}).ID {
+			t.Errorf("%s: another id for the same prompt", name)
+		}
+		if q.Amending != c.open {
+			t.Errorf("%s: amending %v", name, q.Amending)
+		}
+	}
+	// Its own label, not a field: Enter confirms there.
+	fetch := readScreen(t, "claude-fetch.txt")
+	if fetch = strings.Replace(strings.Replace(fetch, "❯ 1.", "  1.", 1), "   3. No", " ❯ 3. No", 1); Build("p", 1, fetch, Pending{}).Amending {
+		t.Error("the fetch prompt reads as a field being typed in")
+	}
+}

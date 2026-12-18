@@ -559,8 +559,9 @@ type answerArgs struct {
 // answer sends an option's digit, but only if the question the app showed is
 // still the one on screen: it re-reads and re-parses the screen and compares
 // ids. It succeeds only once the prompt has left the screen: a digit herdr
-// took isn't always one the agent took. With a note (for a "tell it what to do
-// instead" option) it then waits
+// took isn't always one the agent took. A note (for a "tell it what to do
+// instead" option) goes into the prompt's own field where it has one (amend);
+// elsewhere it waits
 // for the agent to leave blocked and sends the note as a prompt; herdr
 // refuses a prompt while it is still blocked, so the note can't land in the
 // wrong UI. The caller has checked the role, read-only and the pane.
@@ -618,12 +619,19 @@ func (s *wsHandler) answer(ctx context.Context, a answerArgs) *AckError {
 		}
 		return fail(CodeQuestionChanged, "the question was already answered")
 	}
+	if q.Amending {
+		s.hub.ReleaseAnswer(a.paneID, q.ID)
+		return fail(CodeStopped, "a note is being typed at the computer, so nothing was sent")
+	}
 	if e := s.hold(ctx, a.paneID, q); e != nil {
 		s.hub.ReleaseAnswer(a.paneID, q.ID) // nothing was sent
 		return e
 	}
 	if opt.Own {
 		return s.ownAnswer(ctx, a.paneID, q.ID, opt.Key, note)
+	}
+	if note != "" && q.Amend {
+		return s.amend(ctx, a.paneID, q, opt.Key, note)
 	}
 	if len(q.Open) > 0 {
 		// Codex's queued question: open it, and send the digit only once
@@ -665,6 +673,68 @@ func (s *wsHandler) answer(ctx context.Context, a answerArgs) *AckError {
 			return fail(CodeStillBlocked, "the agent is waiting again, so the note wasn't sent")
 		}
 		return e
+	}
+	return nil
+}
+
+// amend answers option key, a No, with a note typed into the prompt's own
+// field, which reaches the agent that asked. It reads the screen after each
+// step, so no key lands blind (see answer/note.go):
+//
+//  1. the arrows bring the cursor to the option, and tab opens its field;
+//  2. the typed note must show in it;
+//  3. only then does Enter answer.
+func (s *wsHandler) amend(ctx context.Context, paneID string, q *answer.Question, key, note string) *AckError {
+	note = strings.Join(strings.Fields(note), " ") // one line: Enter there answers
+	if len(note) > maxOwnAnswer {
+		s.hub.ReleaseAnswer(paneID, q.ID)
+		return fail(CodeInvalidRequest, "your note is over %d bytes", maxOwnAnswer)
+	}
+	res, err := s.input.Read(ctx, paneID, herdr.SourceVisible, 0)
+	if err != nil {
+		s.hub.ReleaseAnswer(paneID, q.ID)
+		return fromHerdr(err)
+	}
+	if at := answer.Cursor(res.Text); at != "" && at != key {
+		arrow, n := "down", int(key[0])-int(at[0])
+		if n < 0 {
+			arrow, n = "up", -n
+		}
+		if err := s.input.SendKeys(ctx, paneID, slices.Repeat([]string{arrow}, n)); err != nil {
+			s.hub.ReleaseAnswer(paneID, q.ID)
+			return fromHerdr(err)
+		}
+	}
+	steps := []struct {
+		send func() error
+		want func(screen string) bool
+	}{
+		{nil, func(screen string) bool { return answer.CanAmend(screen) && answer.Cursor(screen) == key }},
+		{func() error { return s.input.SendKeys(ctx, paneID, []string{"tab"}) },
+			func(screen string) bool { got, ok := answer.NoteBox(screen, key); return ok && got == "" }},
+		{func() error { return s.input.SendText(ctx, paneID, note) },
+			func(screen string) bool {
+				got, ok := answer.NoteBox(screen, key)
+				return ok && got != "" && strings.HasPrefix(note, got)
+			}},
+	}
+	for _, st := range steps {
+		if st.send != nil {
+			if err := st.send(); err != nil {
+				return fromHerdr(err)
+			}
+		}
+		if s.waitScreen(ctx, paneID, st.want) != nil {
+			s.hub.ReleaseAnswer(paneID, q.ID)
+			return fail(CodeStopped, "the prompt didn't take the note, so it isn't answered; check the terminal")
+		}
+	}
+	if err := s.input.SendKeys(ctx, paneID, []string{"enter"}); err != nil {
+		return fromHerdr(err)
+	}
+	if !s.taken(ctx, paneID, q) {
+		s.hub.ReleaseAnswer(paneID, q.ID)
+		return fail(CodeNotTaken, "the agent didn't take the answer; its prompt is still up")
 	}
 	return nil
 }

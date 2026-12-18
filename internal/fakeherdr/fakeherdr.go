@@ -89,6 +89,7 @@ type Server struct {
 	fullScreen map[string]time.Duration // SetFullScreen panes: how long a scrollback read scrolls
 	sticky     map[string]bool          // KeepBlocked panes: a digit doesn't unblock them
 	queued     map[string]*promptQueue  // SetPrompts panes
+	notes      map[string][]string      // what they were answered with
 	inputs     []Input
 	onInput    func(Input)
 	turn       time.Duration // SetTurn; 0: a prompted agent works until SetStatus
@@ -138,6 +139,7 @@ func Listen(socketPath string, fx Fixture) (*Server, error) {
 		fullScreen: map[string]time.Duration{},
 		sticky:     map[string]bool{},
 		queued:     map[string]*promptQueue{},
+		notes:      map[string][]string{},
 
 		outcomes:   map[string]StartOutcome{},
 		startDelay: defaultStartDelay,

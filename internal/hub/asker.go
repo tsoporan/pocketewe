@@ -47,15 +47,16 @@ func pendingFor(who harness.Asker, s answer.Screen, snap *transcript.Snapshot) a
 	return p
 }
 
-// asker is who asks as the app shows it.
-func asker(who harness.Asker, s answer.Screen, sess *harness.Session) *answer.Asker {
+// asker is who asks as the app shows it. asks are the hook's reports, which
+// tell of those waiting behind the prompt on screen too.
+func asker(who harness.Asker, s answer.Screen, sess *harness.Session, asks []harness.Ask) *answer.Asker {
 	out := &answer.Asker{Evidence: string(who.Evidence), More: s.Of - s.Pos}
 	if who.Evidence == harness.ByScreen {
 		switch {
 		case s.From.Group != "":
-			out.Kind = `"` + s.From.Group + `" workflow`
+			out.Kind = `"` + answer.PlainName(s.From.Group) + `" workflow`
 		case s.From.Agent != "":
-			out.Kind = s.From.Agent + " agent"
+			out.Kind = answer.PlainName(s.From.Agent) + " agent"
 		case !s.From.Other && len(sess.Agents) == 1:
 			out.Main = true // there is nobody else
 			you(out, sess.Agents[0])
@@ -72,8 +73,13 @@ func asker(who harness.Asker, s answer.Screen, sess *harness.Session) *answer.As
 		return out
 	}
 	asking, group := map[string]bool{}, first.Group
+	for _, ask := range asks {
+		asking[ask.Agent] = true
+	}
 	for _, a := range who.Agents {
-		asking[a.ID] = true
+		if who.Evidence != harness.Ambiguous {
+			asking[a.ID] = true
+		}
 		out.Agents = append(out.Agents, answer.AskingAgent{Name: agentName(a), Type: a.Type, Task: a.Task})
 		if a.Group != first.Group || a.Phase != first.Phase {
 			group = ""
@@ -86,13 +92,13 @@ func asker(who harness.Asker, s answer.Screen, sess *harness.Session) *answer.As
 		if g.ID != group || group == "" {
 			continue
 		}
-		ag := &answer.AskingGroup{Name: g.Name, Phase: first.Phase, Agents: []answer.GroupAgent{}}
+		ag := &answer.AskingGroup{Name: answer.PlainName(g.Name), Phase: answer.PlainName(first.Phase), Agents: []answer.GroupAgent{}}
 		for _, a := range sess.Agents {
 			if a.Group != group || a.Phase != first.Phase {
 				continue
 			}
 			state := string(a.State)
-			if asking[a.ID] && who.Evidence != harness.Ambiguous {
+			if asking[a.ID] {
 				state = "asking"
 			}
 			ag.Agents = append(ag.Agents, answer.GroupAgent{Name: agentName(a), State: state})
@@ -111,10 +117,10 @@ func you(out *answer.Asker, a harness.Agent) {
 
 // agentName is what a subagent is called: its own name, else its kind.
 func agentName(a harness.Agent) string {
-	if a.Name != "" {
-		return a.Name
+	if name := answer.PlainName(a.Name); name != "" {
+		return name
 	}
-	return strings.TrimSpace(a.Type + " agent")
+	return strings.TrimSpace(answer.PlainName(a.Type) + " agent")
 }
 
 const (
@@ -152,7 +158,7 @@ func (h *Hub) asksOf(a herdr.Agent, s answer.Screen, sess *harness.Session) []ha
 	var since time.Time
 	if r := h.records[a.PaneID]; r != nil {
 		// A screen that can't be read for a moment says nothing of its prompt.
-		if s.Kind != answer.KindUnknown && r.askPrompt != answer.ID(a.PaneID, 0, s) {
+		if s.Kind != answer.KindUnknown && r.askPrompt != answer.PromptID(a.PaneID, s) {
 			h.retireAskLocked(r)
 		}
 		if r.seenChange {

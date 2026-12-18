@@ -286,8 +286,43 @@ func TestReadOnlyRefusesInput(t *testing.T) {
 	}
 }
 
+// A note with Don't allow goes into the prompt's own field, so the agent that
+// asked gets it.
 func TestDenyWithNote(t *testing.T) {
 	e := start(t)
+	c, d := watch(t, e, "w1:p1")
+	note := "Use bun run clean instead"
+	send(t, c, map[string]string{"id": "a1", "type": "answer", "pane_id": "w1:p1", "question_id": d.Question.ID, "option": "3", "note": " Use bun run\nclean instead "})
+	ackThenWorking(t, c, "a1", "w1:p1")
+	if got := e.fake.Notes("w1:p1"); len(got) != 1 || got[0] != note {
+		t.Fatalf("notes %q", got)
+	}
+	for _, in := range inputs(e.fake, "w1:p1") {
+		if in.Method == "agent.prompt" {
+			t.Errorf("the note was sent as a message too: %+v", in)
+		}
+	}
+}
+
+// With another ask behind it the note still reaches the one that asked.
+func TestDenyWithNoteWhileAnotherWaits(t *testing.T) {
+	e := start(t)
+	twoPrompts(t, e, 0)
+	c, d := watch(t, e, "w1:p1")
+	send(t, c, map[string]string{"id": "a1", "type": "answer", "pane_id": "w1:p1", "question_id": d.Question.ID, "option": "3", "note": "Put it in tmp"})
+	if a := ack(t, c, "a1"); !a.OK {
+		t.Fatalf("ack %+v", a)
+	}
+	if got := e.fake.Notes("w1:p1"); !slices.Equal(got, []string{"Put it in tmp"}) {
+		t.Errorf("notes %q", got)
+	}
+}
+
+// A prompt without such a field gets the digit, and the note as a message once
+// the agent takes one.
+func TestDenyWithNoteAsMessage(t *testing.T) {
+	e := start(t)
+	noField(t, e, "w1:p1")
 	c, d := watch(t, e, "w1:p1")
 	note := "Use bun run clean instead"
 	send(t, c, map[string]string{"id": "a1", "type": "answer", "pane_id": "w1:p1", "question_id": d.Question.ID, "option": "3", "note": note})
@@ -297,6 +332,36 @@ func TestDenyWithNote(t *testing.T) {
 	got := inputs(e.fake, "w1:p1")
 	if len(got) != 2 || !slices.Equal(got[0].Keys, []string{"3"}) || got[1].Method != "agent.prompt" || got[1].Text != note {
 		t.Fatalf("inputs %+v", got)
+	}
+}
+
+// Someone types a note at the computer: a digit from the phone would go into
+// it, so nothing is sent.
+func TestAnswerWhileNoteIsTyped(t *testing.T) {
+	e := start(t)
+	twoPrompts(t, e, 0)
+	desk := herdr.NewClient(e.fake.Addr())
+	if err := desk.SendKeys(t.Context(), "w1:p1", []string{"down", "down", "tab"}); err != nil {
+		t.Fatal(err)
+	}
+	c, d := watch(t, e, "w1:p1")
+	before := len(inputs(e.fake, "w1:p1"))
+	send(t, c, map[string]string{"id": "a1", "type": "answer", "pane_id": "w1:p1", "question_id": d.Question.ID, "option": "1"})
+	wantCode(t, ack(t, c, "a1"), server.CodeStopped)
+	if got := inputs(e.fake, "w1:p1"); len(got) != before {
+		t.Errorf("inputs %+v", got[before:])
+	}
+}
+
+// noField takes "tab to amend" out of the pane's prompt.
+func noField(t *testing.T, e env, pane string) {
+	t.Helper()
+	res, err := herdr.NewClient(e.fake.Addr()).Read(t.Context(), pane, herdr.SourceVisible, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.fake.SetScreen(pane, strings.NewReplacer("tab to amend · ", "", " · Tab to amend", "").Replace(res.Text)); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -409,7 +474,7 @@ func TestQuestionChangedSameOptions(t *testing.T) {
 func TestDenyStillBlocked(t *testing.T) {
 	t.Cleanup(server.SetDenyWait(300 * time.Millisecond))
 	e := start(t)
-	twoPrompts(t, e, 0)
+	twoPromptsWith(t, e, 0, false)
 	c, d := watch(t, e, "w1:p1")
 	send(t, c, map[string]string{"id": "a1", "type": "answer", "pane_id": "w1:p1", "question_id": d.Question.ID, "option": "3", "note": "Use bun run clean instead"})
 	wantCode(t, ack(t, c, "a1"), server.CodeStillBlocked)
@@ -423,11 +488,21 @@ func TestDenyStillBlocked(t *testing.T) {
 // ignores a digit sent within guard of a prompt appearing.
 func twoPrompts(t *testing.T, e env, guard time.Duration) {
 	t.Helper()
+	twoPromptsWith(t, e, guard, true)
+}
+
+// twoPromptsWith says whether they take a note. Without, they are the main
+// agent's: a subagent that can't get one isn't offered it.
+func twoPromptsWith(t *testing.T, e env, guard time.Duration, field bool) {
+	t.Helper()
 	b, err := os.ReadFile("../answer/testdata/claude-bash-queued.txt")
 	if err != nil {
 		t.Fatal(err)
 	}
 	first := string(b)
+	if !field {
+		first = strings.NewReplacer("tab to amend · ", "", " · from the general-purpose agent", "").Replace(first)
+	}
 	if err := e.fake.SetPrompts("w1:p1", guard, first, strings.Replace(first, "1 of 2", "2 of 2", 1)); err != nil {
 		t.Fatal(err)
 	}
@@ -502,7 +577,7 @@ func TestShutdownWaitsForRequests(t *testing.T) {
 	e := start(t)
 	idle := dial(t, e)
 	read[hub.Snapshot](t, idle)
-	twoPrompts(t, e, 0)
+	twoPromptsWith(t, e, 0, false)
 	c, d := watch(t, e, "w1:p1")
 	send(t, c, map[string]string{"id": "a1", "type": "answer", "pane_id": "w1:p1", "question_id": d.Question.ID, "option": "3", "note": "Use bun run clean instead"})
 	for deadline := time.Now().Add(5 * time.Second); len(inputs(e.fake, "w1:p1")) == 0; {
@@ -713,4 +788,19 @@ func TestDialogKeepsQuestionWhileDone(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, c, "detail", func(d hub.Detail) bool { return d.Question == nil })
+}
+
+// A message typed after a No would go to the main agent, so a subagent's
+// prompt that takes no note isn't offered one.
+func TestNoNoteForSubagentWithoutField(t *testing.T) {
+	e := start(t)
+	twoPrompts(t, e, 0)
+	noField(t, e, "w1:p1")
+	_, d := watch(t, e, "w1:p1")
+	if o := d.Question.Options[2]; o.Label != "Don’t allow" || o.NeedsNote {
+		t.Errorf("option %+v", o)
+	}
+	if a := d.Question.Asker; a == nil || a.Main || a.Known() {
+		t.Errorf("asker %+v", a)
+	}
 }
