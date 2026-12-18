@@ -3,8 +3,8 @@
 // the hashed files it loads. Imported by sw.ts only: the worker can't share
 // a module with the app (see vite.config.ts).
 
-/** The cache's name. A new name starts the shell over. */
-export const SHELL_CACHE = "shell-v1";
+/** The cache's name. A new name starts the shell over (v1 kept the page without its security headers). */
+export const SHELL_CACHE = "shell-v2";
 
 /** The key the page is stored under: the server serves index.html at "/". */
 export const PAGE_KEY = "/";
@@ -40,4 +40,26 @@ export function isShell(html: string): boolean {
 export function staleAssets(kept: string[], html: string): string[] {
   const now = new Set(shellAssets(html));
   return kept.filter((p) => p.startsWith("/assets/") && /\.(js|css)$/.test(p) && !now.has(p));
+}
+
+/** The server's headers a kept page must carry: the browser applies a page's CSP and framing rule from the response it's given. */
+const POLICY = ["Content-Security-Policy", "X-Frame-Options"] as const;
+
+/**
+ * The headers to keep the page with: its type and the server's policy
+ * headers. null when the server sent no CSP: such a page isn't kept.
+ */
+export function pageHeaders(from: Headers): Headers | null {
+  if (!from.get("Content-Security-Policy")) return null;
+  const out = new Headers({ "Content-Type": "text/html; charset=utf-8" });
+  for (const h of POLICY) {
+    const v = from.get(h);
+    if (v) out.set(h, v);
+  }
+  return out;
+}
+
+/** The page and its policy as one string, so a change to either makes a new kept page. */
+export function pageState(html: string, headers: Headers): string {
+  return [...POLICY.map((h) => headers.get(h) ?? ""), html].join("\n");
 }

@@ -17,7 +17,7 @@ import {
   tappedUrl,
 } from "./lib/notify";
 import type { AnswerOutcome } from "./lib/notify";
-import { PAGE_KEY, SHELL_CACHE, fetchRole, isShell, shellAssets, staleAssets } from "./lib/shell";
+import { PAGE_KEY, SHELL_CACHE, fetchRole, isShell, pageHeaders, pageState, shellAssets, staleAssets } from "./lib/shell";
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -51,7 +51,8 @@ async function page(event: FetchEvent): Promise<Response> {
   const cache = await caches.open(SHELL_CACHE);
   const kept = await cache.match(PAGE_KEY);
   // Read a copy now: the browser reads the kept one as it's returned.
-  const checked = refreshPage(cache, kept ? kept.clone().text() : null);
+  const keptState = kept ? kept.clone().text().then((html) => pageState(html, kept.headers)) : null;
+  const checked = refreshPage(cache, keptState);
   if (kept) {
     event.waitUntil(checked);
     return kept;
@@ -61,14 +62,16 @@ async function page(event: FetchEvent): Promise<Response> {
 }
 
 /** Fetches the page; keeps it when it changed, its files first. Returns it, or null when it couldn't. */
-async function refreshPage(cache: Cache, keptText: Promise<string> | null): Promise<Response | null> {
+async function refreshPage(cache: Cache, keptState: Promise<string> | null): Promise<Response | null> {
   try {
     const res = await fetch(PAGE_KEY, { cache: "no-cache", credentials: "same-origin" });
     const html = await res.text();
-    if (!res.ok || !isShell(html)) return null;
-    const fresh = () => new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
-    const old = keptText ? await keptText : null;
-    if (html === old) return fresh();
+    // Kept with the server's CSP and framing rule, or not at all.
+    const headers = pageHeaders(res.headers);
+    if (!res.ok || !isShell(html) || !headers) return null;
+    const fresh = () => new Response(html, { headers });
+    const old = keptState ? await keptState : null;
+    if (pageState(html, headers) === old) return fresh();
     // Its files before the page: a kept page always has its files.
     await cache.addAll(shellAssets(html));
     await cache.put(PAGE_KEY, fresh());
