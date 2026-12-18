@@ -447,7 +447,8 @@ func TestAgyHiddenLines(t *testing.T) {
 	if q.Kind != KindPermission || q.Command == nil || *q.Command != whole || q.ScreenOnly || len(q.Options) != 2 {
 		t.Errorf("confirmed %s", show(q))
 	}
-	if q := Build("p", 1, screen, Pending{}); q.Kind != KindUnknown || len(q.Options) != 0 || !strings.Contains(q.Screen, "2 lines hidden") {
+	if q := Build("p", 1, screen, Pending{}); q.Kind != KindUnknown || len(q.Options) != 0 || !strings.Contains(q.Screen, "2 lines hidden") ||
+		q.Command == nil || !strings.HasSuffix(*q.Command, "\n⋯ (2 more not shown)") {
 		t.Errorf("not confirmed %s", show(q))
 	}
 	// What is hidden counts before a key is sent.

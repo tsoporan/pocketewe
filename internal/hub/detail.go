@@ -192,9 +192,13 @@ func plainQuestion(a herdr.Agent, epoch uint64, screen string, snap *transcript.
 			// session's command is what lets its push carry buttons.
 			if s := answer.Parse(screen); s.Tool == "Bash command" || s.Tool == "Command" {
 				switch {
+				case s.Hidden > 0:
+					if c, ok := wholeCommand(s, snap.Commands); ok {
+						p.Command, p.Description = c.Text, c.About
+					}
 				case s.Shows(pd.Command):
 					p.Command, p.Description = pd.Command, pd.Description
-				case s.Hidden == 0 && answer.BlanksDiffer(s.Command, pd.Command):
+				case answer.BlanksDiffer(s.Command, pd.Command):
 					p.Differs = true
 				}
 			}
@@ -205,6 +209,25 @@ func plainQuestion(a herdr.Agent, epoch uint64, screen string, snap *transcript.
 	}
 	q := answer.Build(a.PaneID, epoch, screen, p)
 	return &q
+}
+
+// wholeCommand is the command that s, with lines hidden, shows the start of.
+// Two that start the same can't be told apart on screen. So there is none when
+// another of the turn's commands fits too: one waiting beside it, or one that
+// ran, as the session can be a second behind a retry.
+func wholeCommand(s answer.Screen, commands []transcript.Command) (transcript.Command, bool) {
+	var found transcript.Command
+	for _, c := range commands {
+		if !s.Shows(c.Text) {
+			continue
+		}
+		if found.Text != "" && found.Text != c.Text {
+			return transcript.Command{}, false
+		}
+		c.Open = c.Open || found.Open
+		found = c
+	}
+	return found, found.Open
 }
 
 // agentLabel is herdr's display name for the agent, else the app's.

@@ -129,3 +129,29 @@ func TestAnsweredAskDoesNotClaimTheNext(t *testing.T) {
 		t.Errorf("an ask of an earlier prompt: %+v", got)
 	}
 }
+
+// A prompt with lines hidden is for a command only when no other fits it.
+func TestWholeCommand(t *testing.T) {
+	const a, b = "make clean\nmake\nls dist", "make clean\nmake\nrm -rf src"
+	s := answer.Screen{Command: "make clean\nmake", Hidden: 1}
+	open := func(t string) transcript.Command { return transcript.Command{Text: t, Open: true} }
+	done := func(t string) transcript.Command { return transcript.Command{Text: t} }
+	for name, c := range map[string]struct {
+		commands []transcript.Command
+		want     string
+	}{
+		"the one waiting":               {[]transcript.Command{done("ls"), open(a)}, a},
+		"not the last call":             {[]transcript.Command{open(a), open("ls")}, a},
+		"two waiting":                   {[]transcript.Command{open(a), open(b)}, ""},
+		"another like it ran":           {[]transcript.Command{done(b), open(a)}, ""},
+		"the same again":                {[]transcript.Command{done(a), open(a)}, a},
+		"only one that ran":             {[]transcript.Command{done(a), open("ls")}, ""},
+		"none that fits":                {[]transcript.Command{open("make clean\nmake")}, ""},
+		"nothing in the session so far": {nil, ""},
+	} {
+		got, ok := wholeCommand(s, c.commands)
+		if ok != (c.want != "") || ok && got.Text != c.want {
+			t.Errorf("%s: %q, %v", name, got.Text, ok)
+		}
+	}
+}

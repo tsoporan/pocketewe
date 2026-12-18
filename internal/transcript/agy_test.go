@@ -3,6 +3,7 @@ package transcript
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -117,6 +118,27 @@ func TestAgyNonStringArgs(t *testing.T) {
 	p := st.snapshot().Pending
 	if p == nil || p.Tool != "Bash" || p.Command != "go test ./..." {
 		t.Errorf("pending %+v, want the run_command still open", p)
+	}
+}
+
+// The turn's commands, with the ones that still wait: not those of the last.
+func TestAgyCommands(t *testing.T) {
+	d, st := newAgyDecoder(), newState()
+	for _, l := range []string{
+		`{"step_index":1,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2026-11-20T15:00:00Z","content":"List it."}`,
+		`{"step_index":2,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-11-20T15:00:01Z","tool_calls":[{"name":"run_command","args":{"CommandLine":"\"ls\""}}]}`,
+		`{"step_index":3,"source":"MODEL","type":"GENERIC","status":"DONE","created_at":"2026-11-20T15:00:02Z","content":"dist"}`,
+		`{"step_index":4,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2026-11-20T15:01:00Z","content":"Now build."}`,
+		`{"step_index":5,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-11-20T15:01:01Z","tool_calls":[{"name":"run_command","args":{"CommandLine":"\"make clean\""}},{"name":"run_command","args":{"CommandLine":"\"make\"","toolSummary":"\"Build it\""}}]}`,
+		`{"step_index":6,"source":"MODEL","type":"GENERIC","status":"DONE","created_at":"2026-11-20T15:01:02Z","content":""}`,
+	} {
+		for _, r := range d([]byte(l)) {
+			st.apply(r)
+		}
+	}
+	want := []Command{{Text: "make clean"}, {Text: "make", About: "Build it", Open: true}}
+	if got := st.snapshot().Commands; !slices.Equal(got, want) {
+		t.Errorf("commands %+v", got)
 	}
 }
 

@@ -56,12 +56,23 @@ type Pending struct {
 	Path string // Edit, Write, Read
 }
 
+// Command is a shell command of the current turn.
+type Command struct {
+	Text  string
+	About string // its own description
+	Open  bool   // no result yet: it runs, or waits for an OK
+}
+
 // Snapshot is what the transcript says about a session right now.
 type Snapshot struct {
 	Now     string // the latest assistant text, one or two sentences
 	Steps   []Step // oldest first, at most MaxSteps
 	Pending *Pending
 	Cwd     string
+
+	// Commands are this turn's, the finished ones first, while a call is
+	// open: to tell which of them a prompt that shows only a part asks about.
+	Commands []Command
 
 	// LastMessage is the latest assistant text of the current turn in full,
 	// trimmed and bounded by BoundMessage; "" until the turn says something.
@@ -87,6 +98,7 @@ type Snapshot struct {
 func (s Snapshot) clone() Snapshot {
 	s.Steps = slices.Clone(s.Steps)
 	s.LastOptions = slices.Clone(s.LastOptions)
+	s.Commands = slices.Clone(s.Commands)
 	if s.Pending != nil {
 		p := *s.Pending
 		p.Options = slices.Clone(p.Options)
@@ -287,8 +299,32 @@ func (s *state) snapshot() Snapshot {
 	}
 	if last != nil {
 		snap.Pending = pendingOf(lastID, last)
+		snap.Commands = s.commands()
 	}
 	return snap
+}
+
+// commands are the current turn's shell commands, the finished ones first.
+func (s *state) commands() []Command {
+	var out []Command
+	add := func(input json.RawMessage, open bool) {
+		var in struct {
+			Command     string `json:"command"`
+			Description string `json:"description"`
+		}
+		if json.Unmarshal(input, &in) == nil && in.Command != "" {
+			out = append(out, Command{Text: in.Command, About: in.Description, Open: open})
+		}
+	}
+	for _, c := range s.closed {
+		if !c.At.Before(s.turnStart) {
+			add(c.Input, false)
+		}
+	}
+	for _, c := range s.calls() {
+		add(c.Input, true)
+	}
+	return out
 }
 
 func pendingOf(id string, c *call) *Pending {

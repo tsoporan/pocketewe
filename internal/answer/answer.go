@@ -830,7 +830,11 @@ func Build(paneID string, seq uint64, screen string, p Pending) Question {
 	if s.Hidden > 0 {
 		// Whole from the session, or no button. The ids a key is checked
 		// against hold all of it.
-		s.Command, s.Unread = cmp.Or(p.Command, s.Command), s.Unread || p.Command == ""
+		if p.Command == "" {
+			s.Command, s.Unread = fmt.Sprintf("%s\n⋯ (%d more not shown)", s.Command, s.Hidden), true
+		} else {
+			s.Command = p.Command
+		}
 	}
 	q := Question{
 		Open:    open,
