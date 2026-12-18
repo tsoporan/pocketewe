@@ -146,7 +146,7 @@
       onMessage,
       onDown: () => (connected = false),
       onLink: (l) => {
-        if (l.state !== link.state) usage.record("link", { state: l.state });
+        if (l.state !== link.state) usage.record("link", { state: l.state, ms: Math.round(performance.now()) });
         link = l;
       },
     }),
@@ -187,10 +187,48 @@
     history.replaceState(null, "", hash);
     usage.record("from_notification");
   }
+  // How this start went, for the log: when the app ran (ms from the tap),
+  // when the page's first byte came, how many bytes came over the network
+  // (0: from the phone) and whether the service worker served it.
+  function startTiming() {
+    const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+    return {
+      ms: Math.round(performance.now()),
+      worker: !!navigator.serviceWorker?.controller,
+      ...(nav ? { first_byte_ms: Math.round(nav.responseStart), bytes: nav.transferSize } : {}),
+    };
+  }
+
+  // The service worker kept a new build (sw.ts): load it now, or once the
+  // page is hidden if a field is in use, so no typing is lost.
+  $effect(() => {
+    if (!("serviceWorker" in navigator)) return;
+    let pending = false;
+    const typing = () => document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement;
+    const onMessage = (e: MessageEvent) => {
+      if ((e.data as { type?: string } | null)?.type !== "new-build") return;
+      usage.record("new_build", { typing: typing() });
+      if (typing()) pending = true;
+      else {
+        usage.leave();
+        location.reload();
+      }
+    };
+    const onHidden = () => {
+      if (pending && document.visibilityState === "hidden") location.reload();
+    };
+    navigator.serviceWorker.addEventListener("message", onMessage);
+    document.addEventListener("visibilitychange", onHidden);
+    return () => {
+      navigator.serviceWorker.removeEventListener("message", onMessage);
+      document.removeEventListener("visibilitychange", onHidden);
+    };
+  });
+
   // Every tap, field and trip away, noted in one place.
   $effect(() => {
     let since = Date.now();
-    usage.record("opened", { width: innerWidth, height: innerHeight });
+    usage.record("opened", { width: innerWidth, height: innerHeight, ...startTiming() });
     noteTapped();
     const onClick = (e: MouseEvent) => usage.tap(e.target);
     const onInput = (e: Event) => usage.typed(e.target);

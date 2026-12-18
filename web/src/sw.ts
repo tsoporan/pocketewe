@@ -1,7 +1,8 @@
-// The service worker, served at /sw.js with scope /. It handles pushes and taps on their notifications only: no fetch
-// handler and no caching (that's M6). A tap on Allow once or Don't allow
-// POSTs /api/answer. Type-checked by
-// tsconfig.sw.json.
+// The service worker, served at /sw.js with scope /. It handles pushes and
+// taps on their notifications (a tap on Allow once or Don't allow POSTs
+// /api/answer), and keeps the app shell on the phone (lib/shell.ts) so a
+// cold start opens at once and doesn't wait for the tailnet. Type-checked
+// by tsconfig.sw.json.
 
 import {
   answeredAction,
@@ -16,6 +17,7 @@ import {
   tappedUrl,
 } from "./lib/notify";
 import type { AnswerOutcome } from "./lib/notify";
+import { PAGE_KEY, SHELL_CACHE, fetchRole, isShell, shellAssets, staleAssets } from "./lib/shell";
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -25,7 +27,68 @@ const answerTimeoutMs = 15_000;
 
 // A new version takes over at once, and controls the open windows so a tap can navigate them.
 self.addEventListener("install", () => void self.skipWaiting());
-self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+self.addEventListener("activate", (event) =>
+  event.waitUntil(
+    (async () => {
+      // An older shell cache, from a worker that kept it under another name.
+      for (const name of await caches.keys()) if (name.startsWith("shell-") && name !== SHELL_CACHE) await caches.delete(name);
+      await self.clients.claim();
+    })(),
+  ),
+);
+
+// The page comes from the phone when it has one, and is checked against the
+// server meanwhile; a new build is kept with its files and the open pages
+// told, so the next start is the new one (App.svelte reloads). Assets are
+// kept as they load: their URLs carry their content hash.
+self.addEventListener("fetch", (event) => {
+  const role = fetchRole(event.request, self.location.origin);
+  if (role === "page") event.respondWith(page(event));
+  else if (role === "asset") event.respondWith(asset(event.request));
+});
+
+async function page(event: FetchEvent): Promise<Response> {
+  const cache = await caches.open(SHELL_CACHE);
+  const kept = await cache.match(PAGE_KEY);
+  // Read a copy now: the browser reads the kept one as it's returned.
+  const checked = refreshPage(cache, kept ? kept.clone().text() : null);
+  if (kept) {
+    event.waitUntil(checked);
+    return kept;
+  }
+  // The first start, or the cache was cleared: the network, as before.
+  return (await checked) ?? fetch(event.request);
+}
+
+/** Fetches the page; keeps it when it changed, its files first. Returns it, or null when it couldn't. */
+async function refreshPage(cache: Cache, keptText: Promise<string> | null): Promise<Response | null> {
+  try {
+    const res = await fetch(PAGE_KEY, { cache: "no-cache", credentials: "same-origin" });
+    const html = await res.text();
+    if (!res.ok || !isShell(html)) return null;
+    const fresh = () => new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+    const old = keptText ? await keptText : null;
+    if (html === old) return fresh();
+    // Its files before the page: a kept page always has its files.
+    await cache.addAll(shellAssets(html));
+    await cache.put(PAGE_KEY, fresh());
+    const keys = (await cache.keys()).map((r) => new URL(r.url).pathname);
+    for (const p of staleAssets(keys, html)) await cache.delete(p);
+    if (old !== null) for (const c of await self.clients.matchAll({ type: "window" })) c.postMessage({ type: "new-build" });
+    return fresh();
+  } catch {
+    return null; // offline or the node is down: the kept page stands
+  }
+}
+
+async function asset(req: Request): Promise<Response> {
+  const cache = await caches.open(SHELL_CACHE);
+  const kept = await cache.match(req);
+  if (kept) return kept;
+  const res = await fetch(req);
+  if (res.ok) await cache.put(req, res.clone());
+  return res;
+}
 
 self.addEventListener("push", (event) => {
   const action = pushAction(parsePayload(event.data?.text()));

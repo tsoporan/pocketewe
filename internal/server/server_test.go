@@ -373,6 +373,44 @@ func TestOriginRefused(t *testing.T) {
 	}
 }
 
+// The hashed assets are cached for a year; the page is checked each time,
+// and an unchanged one is a 304 by its build.
+func TestStaticCaching(t *testing.T) {
+	e := start(t)
+	get := func(path, etag string) *http.Response {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodGet, e.url+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if etag != "" {
+			req.Header.Set("If-None-Match", etag)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp
+	}
+	if got := get("/assets/index.js", "").Header.Get("Cache-Control"); got != "public, max-age=31536000, immutable" {
+		t.Errorf("asset Cache-Control %q", got)
+	}
+	for _, path := range []string{"/", "/agents"} {
+		resp := get(path, "")
+		etag := resp.Header.Get("ETag")
+		if resp.Header.Get("Cache-Control") != "no-cache" || len(etag) < 4 {
+			t.Fatalf("GET %s: Cache-Control %q ETag %q", path, resp.Header.Get("Cache-Control"), etag)
+		}
+		if again := get(path, etag); again.StatusCode != http.StatusNotModified {
+			t.Errorf("GET %s with its ETag: %d, want 304", path, again.StatusCode)
+		}
+	}
+	if got := get("/manifest.webmanifest", "").Header.Get("Cache-Control"); got != "no-cache" {
+		t.Errorf("manifest Cache-Control %q", got)
+	}
+}
+
 func TestStaticAndCSP(t *testing.T) {
 	e := start(t)
 	check := func(path string, code int) {

@@ -107,7 +107,8 @@ func New(h *hub.Hub, static fs.FS, cfg Config) (*Server, error) {
 	}
 	reqs := newRequests()
 	mux := http.NewServeMux()
-	ws := &wsHandler{build: bundleID(static), owner: cfg.Owner, shipped: cfg.Shipped, hub: h, origins: cfg.Origins, input: cfg.Input, audit: cfg.Audit, push: cfg.Push, queue: cfg.Queue, starts: cfg.Starts, uploads: cfg.Uploads, usage: cfg.Usage, denyWait: denyWait, requests: reqs}
+	build := bundleID(static)
+	ws := &wsHandler{build: build, owner: cfg.Owner, shipped: cfg.Shipped, hub: h, origins: cfg.Origins, input: cfg.Input, audit: cfg.Audit, push: cfg.Push, queue: cfg.Queue, starts: cfg.Starts, uploads: cfg.Uploads, usage: cfg.Usage, denyWait: denyWait, requests: reqs}
 	mux.Handle("GET /ws", ws)
 	// The notification's answer checks its own, stricter origin (api.go).
 	mux.HandleFunc("POST /api/answer", ws.answerHTTP)
@@ -116,7 +117,7 @@ func New(h *hub.Hub, static fs.FS, cfg Config) (*Server, error) {
 		mux.Handle("GET /api/shipped", sameSite(cfg.Origins, shippedHTTP(cfg.Shipped)))
 	}
 	mux.Handle("GET /api/", sameSite(cfg.Origins, http.NotFoundHandler()))
-	mux.Handle("GET /", spa(static))
+	mux.Handle("GET /", spa(static, build))
 	auth := authenticate(cfg.Identity, a, mux)
 	return &Server{
 		handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -139,11 +140,28 @@ func bundleID(static fs.FS) string {
 	return hex.EncodeToString(sum[:6])
 }
 
-func spa(static fs.FS) http.Handler {
+// spa serves the bundle. Embedded files have no modification time, so
+// without these headers nothing could be cached and every cold start
+// downloaded the whole app: files under assets/ are named by their content
+// hash and cached for a year; the page and the rest are checked each time,
+// the page by its build (an unchanged one costs a 304).
+func spa(static fs.FS, build string) http.Handler {
 	files := http.FileServerFS(static)
+	page := func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		if build != "" {
+			w.Header().Set("ETag", `"`+build+`"`)
+		}
+		http.ServeFileFS(w, r, static, "index.html")
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
 		if info, err := fs.Stat(static, name); err == nil && !info.IsDir() {
+			if strings.HasPrefix(name, "assets/") {
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			} else {
+				w.Header().Set("Cache-Control", "no-cache")
+			}
 			// Go's mime table may not know .webmanifest (it reads the system's).
 			if path.Ext(name) == ".webmanifest" {
 				w.Header().Set("Content-Type", "application/manifest+json")
@@ -159,6 +177,6 @@ func spa(static fs.FS) http.Handler {
 			http.Error(w, "the web app is not built; run just build", http.StatusNotFound)
 			return
 		}
-		http.ServeFileFS(w, r, static, "index.html")
+		page(w, r)
 	})
 }
