@@ -5,7 +5,7 @@
   import { staleNotifications } from "./lib/push";
   import { agentItems, waitingCount } from "./lib/queue";
   import { Outbox, aboutWords } from "./lib/feedback";
-  import { LIST_HASH, NEW_HASH, SETTINGS_HASH, SHIPPED_HASH, parseRoute, takeTapped } from "./lib/route";
+  import { NEW_HASH, parseRoute, takeTapped } from "./lib/route";
   import { workspaceList } from "./lib/start";
   import { connect, type Link } from "./lib/socket";
   import { usage } from "./lib/usage";
@@ -16,6 +16,7 @@
   import Feedback from "./Feedback.svelte";
   import NewTask from "./NewTask.svelte";
   import Settings from "./Settings.svelte";
+  import Tabs from "./Tabs.svelte";
   import Shipped from "./Shipped.svelte";
 
   let agents: Agents = $state({});
@@ -319,7 +320,7 @@
     />
   {/key}
 {:else if route.view === "settings"}
-  <Settings {socket} {connected} {vapidKey} />
+  <Settings {socket} {connected} {vapidKey} shipped={!!shippedHost} />
 {:else if route.view === "new"}
   <NewTask
     {socket}
@@ -334,23 +335,18 @@
 {:else}
   <main>
     <header>
-      <div class="actions">
-        <a href={SETTINGS_HASH} class="settings">Settings</a>
-        {#if shippedHost}
-          <nav class="switch" aria-label="View">
-            <a href={LIST_HASH} aria-current={shippedTab ? undefined : "page"}>Agents</a>
-            <a href={SHIPPED_HASH} aria-current={shippedTab ? "page" : undefined}>Shipped</a>
-          </nav>
-        {/if}
-        <!-- Select (several agents) comes with that feature; until then the + stands alone. -->
-        {#if !shippedTab && loaded && role === "controller" && startKinds.length}
-          <a href={NEW_HASH} class="new" aria-label="New agent">
-            <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.5v13M3.5 10h13" stroke="#e6fb04" stroke-width="2" fill="none" stroke-linecap="round"></path></svg>
-          </a>
-        {:else}
-          <span class="new" aria-hidden="true"></span>
-        {/if}
-      </div>
+      <Tabs current={shippedTab ? "shipped" : "agents"} shipped={!!shippedHost}>
+        {#snippet action()}
+          <!-- Select (several agents) comes with that feature; until then the + stands alone. -->
+          {#if !shippedTab && loaded && role === "controller" && startKinds.length}
+            <a href={NEW_HASH} class="new" aria-label="New agent">
+              <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.5v13M3.5 10h13" stroke="#e6fb04" stroke-width="2" fill="none" stroke-linecap="round"></path></svg>
+            </a>
+          {:else}
+            <span class="new" aria-hidden="true"></span>
+          {/if}
+        {/snippet}
+      </Tabs>
       <h1>{shippedTab ? "Shipped" : "Agents"}</h1>
       {#if shippedTab}
         <div class="status">{shippedLine}</div>
@@ -405,7 +401,7 @@
 {/if}
 
 {#if logs}
-  <Feedback {capture} onsave={saveFeedback} />
+  <Feedback {capture} onsave={saveFeedback} onTabs={route.view === "list" || route.view === "shipped" || route.view === "settings"} />
 {/if}
 
 <style>
@@ -421,67 +417,6 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-  }
-  .actions {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-  /* [Agents | Shipped]: two links in one track, the current one lit. 44px
-     to tap; the track is 32px, as iOS draws a segmented control. It sits
-     against the +, leaving the Feedback button its place after Settings. */
-  .switch {
-    margin-left: auto;
-    display: flex;
-    padding: 2px;
-    border-radius: 9px;
-    background: #1c1c1e;
-  }
-  .switch a {
-    min-width: 76px;
-    min-height: 44px;
-    margin: -6px 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 14px;
-    font-weight: 600;
-    color: #a1a1a6;
-    text-decoration: none;
-    position: relative;
-    z-index: 0;
-  }
-  .switch a::before {
-    content: "";
-    position: absolute;
-    z-index: -1;
-    inset: 6px 0;
-    border-radius: 7px;
-  }
-  .switch a[aria-current="page"] {
-    color: #f5f5f7;
-  }
-  .switch a[aria-current="page"]::before {
-    background: #3a3a3c;
-  }
-  /* The same type, size and colour as the back links on the other screens. */
-  .settings {
-    min-height: 44px;
-    display: flex;
-    align-items: center;
-    padding: 0 4px;
-    margin: 0;
-    border: 0;
-    background: none;
-    font: inherit;
-    font-size: 16px;
-    font-weight: 500;
-    color: #e6fb04;
-    cursor: pointer;
-  }
-  .settings:hover {
-    color: #e6fb04;
   }
   .new {
     width: 44px;

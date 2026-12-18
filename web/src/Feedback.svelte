@@ -6,11 +6,14 @@
   let {
     capture,
     onsave,
+    onTabs,
   }: {
     /** Reads the screen: the line that names it, and what goes with the note. */
     capture: () => { about: string; context: Record<string, unknown> };
     /** Keeps the note; true when it went to the server at once. */
     onsave: (text: string, context: Record<string, unknown>) => Promise<boolean>;
+    /** On a tab screen (Agents, Shipped, Settings): the left end of the tab row, which has no back link. */
+    onTabs: boolean;
   } = $props();
 
   let seen = $state<{ about: string; context: Record<string, unknown> } | null>(null);
@@ -48,7 +51,7 @@
 </script>
 
 <div data-feedback>
-  <button type="button" class="open" aria-label="Give feedback on this screen" bind:this={button} onclick={open}>
+  <button type="button" class={["open", onTabs && "tabs"]} aria-label="Give feedback on this screen" bind:this={button} onclick={open}>
     <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3.5 3h11A1.5 1.5 0 0 1 16 4.5v7a1.5 1.5 0 0 1-1.5 1.5H9l-3.5 3v-3h-2A1.5 1.5 0 0 1 2 11.5v-7A1.5 1.5 0 0 1 3.5 3z" stroke="#a1a1a6" stroke-width="1.5" fill="none" stroke-linejoin="round"></path><path d="M9 5.5v5M6.5 8h5" stroke="#a1a1a6" stroke-width="1.5" stroke-linecap="round"></path></svg>
   </button>
   {#if saved}
@@ -82,7 +85,9 @@
 
 <style>
   /* Between a screen's back link and its actions: free on every screen, the
-     terminal's included. Its own ground keeps it clear over a scrolled list. */
+     terminal's included. On the tab screens, which have no back link, the
+     left end of the tab row (Tabs.svelte keeps it free). Its own ground
+     keeps it clear over a scrolled list. */
   .open {
     position: fixed;
     top: 8px;
@@ -98,6 +103,9 @@
     align-items: center;
     justify-content: center;
     cursor: pointer;
+  }
+  .open.tabs {
+    left: 20px;
   }
   .saved {
     position: fixed;

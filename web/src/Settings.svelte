@@ -15,7 +15,7 @@
     sameKey,
   } from "./lib/push";
   import { canInstall, install, onInstallChange, runningInstalled } from "./lib/install";
-  import { LIST_HASH } from "./lib/route";
+  import Tabs from "./Tabs.svelte";
   import type { Socket } from "./lib/socket";
   import { deskCaption, deskLabel, pushErrorText, testPushText } from "./lib/words";
 
@@ -23,11 +23,14 @@
     socket,
     connected,
     vapidKey,
+    shipped,
   }: {
     socket: Socket;
     connected: boolean;
     /** From the snapshot; null until one arrives. */
     vapidKey: string | null;
+    /** Whether the server has a Shipped feed: the tab row shows it. */
+    shipped: boolean;
   } = $props();
 
   const installedApp = runningInstalled();
@@ -194,12 +197,9 @@
 </script>
 
 <div class="view">
-  <nav>
-    <a href={LIST_HASH} class="back">
-      <svg width="10" height="17" viewBox="0 0 10 17" aria-hidden="true"><path d="M8.5 1.5L2 8.5l6.5 7" stroke="#e6fb04" stroke-width="2" fill="none" stroke-linecap="round"></path></svg>
-      Agents
-    </a>
-  </nav>
+  <div class="top">
+    <Tabs current="settings" {shipped} />
+  </div>
 
   <main>
     <h1>Settings</h1>
@@ -379,23 +379,9 @@
   .view {
     min-height: 100dvh;
   }
-  nav {
-    display: flex;
-    align-items: center;
-    padding: 8px 8px 0;
-  }
-  .back {
-    min-height: 44px;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    padding: 0 8px;
-    color: #e6fb04;
-    font-size: 16px;
-    font-weight: 500;
-  }
-  .back:hover {
-    color: #e6fb04;
+  /* Where the list puts its tab row: 8px down, 20px in. */
+  .top {
+    padding: 8px 20px 0;
   }
   main {
     box-sizing: border-box;
