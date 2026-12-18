@@ -8,8 +8,11 @@ import "./app.css";
 import { mount } from "svelte";
 import App from "./App.svelte";
 import { watchInstallPrompt } from "./lib/install";
+import { watchNewBuild } from "./lib/newbuild";
 
 watchInstallPrompt();
+// Before anything waits: the worker may say a new build came at once.
+if (import.meta.env.PROD && "serviceWorker" in navigator) watchNewBuild();
 
 mount(App, { target: document.getElementById("app")! });
 

@@ -199,32 +199,6 @@
     };
   }
 
-  // The service worker kept a new build (sw.ts): load it now, or once the
-  // page is hidden if a field is in use, so no typing is lost.
-  $effect(() => {
-    if (!("serviceWorker" in navigator)) return;
-    let pending = false;
-    const typing = () => document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement;
-    const onMessage = (e: MessageEvent) => {
-      if ((e.data as { type?: string } | null)?.type !== "new-build") return;
-      usage.record("new_build", { typing: typing() });
-      if (typing()) pending = true;
-      else {
-        usage.leave();
-        location.reload();
-      }
-    };
-    const onHidden = () => {
-      if (pending && document.visibilityState === "hidden") location.reload();
-    };
-    navigator.serviceWorker.addEventListener("message", onMessage);
-    document.addEventListener("visibilitychange", onHidden);
-    return () => {
-      navigator.serviceWorker.removeEventListener("message", onMessage);
-      document.removeEventListener("visibilitychange", onHidden);
-    };
-  });
-
   // Every tap, field and trip away, noted in one place.
   $effect(() => {
     let since = Date.now();

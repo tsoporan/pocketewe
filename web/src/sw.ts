@@ -54,15 +54,26 @@ async function page(event: FetchEvent): Promise<Response> {
   const keptState = kept ? kept.clone().text().then((html) => pageState(html, kept.headers)) : null;
   const checked = refreshPage(cache, keptState);
   if (kept) {
-    event.waitUntil(checked);
+    event.waitUntil(checked.then((r) => (r?.changed ? tellNewBuild(event.resultingClientId) : undefined)));
     return kept;
   }
   // The first start, or the cache was cleared: the network, as before.
-  return (await checked) ?? fetch(event.request);
+  return (await checked)?.page ?? fetch(event.request);
 }
 
-/** Fetches the page; keeps it when it changed, its files first. Returns it, or null when it couldn't. */
-async function refreshPage(cache: Cache, keptState: Promise<string> | null): Promise<Response | null> {
+/**
+ * Tells the open pages a new build is kept. The page this start is loading
+ * isn't among the open ones until it runs: clients.get waits for it.
+ */
+async function tellNewBuild(loading: string) {
+  const pages: Client[] = [...(await self.clients.matchAll({ type: "window" }))];
+  const starting = loading ? await self.clients.get(loading) : undefined;
+  if (starting && !pages.some((c) => c.id === starting.id)) pages.push(starting);
+  for (const c of pages) c.postMessage({ type: "new-build" });
+}
+
+/** Fetches the page; keeps it when it changed, its files first. Returns it and whether it replaced a kept one, or null when it couldn't. */
+async function refreshPage(cache: Cache, keptState: Promise<string> | null): Promise<{ page: Response; changed: boolean } | null> {
   try {
     const res = await fetch(PAGE_KEY, { cache: "no-cache", credentials: "same-origin" });
     const html = await res.text();
@@ -71,14 +82,13 @@ async function refreshPage(cache: Cache, keptState: Promise<string> | null): Pro
     if (!res.ok || !isShell(html) || !headers) return null;
     const fresh = () => new Response(html, { headers });
     const old = keptState ? await keptState : null;
-    if (pageState(html, headers) === old) return fresh();
+    if (pageState(html, headers) === old) return { page: fresh(), changed: false };
     // Its files before the page: a kept page always has its files.
     await cache.addAll(shellAssets(html));
     await cache.put(PAGE_KEY, fresh());
     const keys = (await cache.keys()).map((r) => new URL(r.url).pathname);
     for (const p of staleAssets(keys, html)) await cache.delete(p);
-    if (old !== null) for (const c of await self.clients.matchAll({ type: "window" })) c.postMessage({ type: "new-build" });
-    return fresh();
+    return { page: fresh(), changed: old !== null };
   } catch {
     return null; // offline or the node is down: the kept page stands
   }
