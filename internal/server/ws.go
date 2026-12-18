@@ -22,6 +22,7 @@ import (
 	"github.com/tsoporan/pocketewe/internal/hub"
 	"github.com/tsoporan/pocketewe/internal/push"
 	"github.com/tsoporan/pocketewe/internal/queue"
+	"github.com/tsoporan/pocketewe/internal/shipped"
 	"github.com/tsoporan/pocketewe/internal/start"
 	"github.com/tsoporan/pocketewe/internal/tailnet"
 	"github.com/tsoporan/pocketewe/internal/upload"
@@ -146,11 +147,12 @@ type wsHandler struct {
 	origins  []string
 	input    *herdr.Client // nil: read-only
 	audit    *audit.Log
-	push     *push.Service // nil: push is off
-	queue    *queue.Queue  // nil: the queue is off
-	starts   *start.Runner // nil: starting agents is off
-	uploads  *upload.Store // nil: images are off
-	usage    *usage.Log    // nil: the usage log and feedback are off
+	push     *push.Service   // nil: push is off
+	queue    *queue.Queue    // nil: the queue is off
+	starts   *start.Runner   // nil: starting agents is off
+	uploads  *upload.Store   // nil: images are off
+	usage    *usage.Log      // nil: the usage log and feedback are off
+	shipped  *shipped.Client // nil: no Shipped tab
 	denyWait time.Duration
 	requests *requests
 }
@@ -225,6 +227,9 @@ func (s *wsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	snap.Role = string(who.role)
 	snap.Build = s.build
 	snap.Usage = s.logs(who)
+	if s.shipped != nil {
+		snap.Shipped = s.shipped.Host()
+	}
 	if s.push != nil {
 		snap.Push = &hub.PushInfo{VAPIDPublicKey: s.push.VAPIDPublicKey()}
 		s.identify(who)

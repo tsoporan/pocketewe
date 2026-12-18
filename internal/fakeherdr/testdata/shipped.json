@@ -1,0 +1,135 @@
+{
+  "fetched": "2026-01-15T16:30",
+  "error": "",
+  "periods": [
+    {
+      "key": "today",
+      "label": "Today",
+      "count": 4,
+      "groups": [
+        {
+          "title": "Rate limiting for the public API",
+          "note": "2 PRs · In progress",
+          "tone": "plan",
+          "items": [
+            { "title": "Add a token bucket per API key", "ref": "api#412", "url": "https://example.com/acme/api/pull/412", "at": "2026-01-15T15:48", "note": null },
+            { "title": "Return Retry-After on 429", "ref": "api#415", "url": "https://example.com/acme/api/pull/415", "at": "2026-01-15T11:02", "note": null }
+          ]
+        },
+        {
+          "title": "Fixes",
+          "note": "1 PR · one-off",
+          "tone": "kind",
+          "items": [
+            { "title": "Fix the flaky checkout test", "ref": "web#988", "url": "https://example.com/acme/web/pull/988", "at": "2026-01-15T13:20", "note": null }
+          ]
+        },
+        {
+          "title": "Docs",
+          "note": "1 PR · one-off",
+          "tone": "kind",
+          "items": [
+            { "title": "Clean up the API reference", "ref": "docs#77", "url": "https://example.com/acme/docs/pull/77", "at": "2026-01-15T09:41", "note": null }
+          ]
+        },
+        {
+          "title": "Reviewed",
+          "note": "2 PRs",
+          "tone": "reviewed",
+          "items": [
+            { "title": "Dark mode for settings", "ref": "web#990", "url": "https://example.com/acme/web/pull/990", "at": "2026-01-15T14:10", "note": "by riley · Approved" },
+            { "title": "Bump deps and changelog", "ref": "infra#203", "url": "https://example.com/acme/infra/pull/203", "at": "2026-01-15T10:05", "note": "by sam · Changes requested" }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "yesterday",
+      "label": "Yesterday",
+      "count": 3,
+      "groups": [
+        {
+          "title": "Move to Postgres 18",
+          "note": "3 PRs · Closed",
+          "tone": "plan",
+          "items": [
+            { "title": "Run the upgrade on the staging database", "ref": "infra#199", "url": "https://example.com/acme/infra/pull/199", "at": "2026-01-14T17:12", "note": null },
+            { "title": "Drop the old extension", "ref": "api#409", "url": "https://example.com/acme/api/pull/409", "at": "2026-01-14T14:30", "note": null },
+            { "title": "Pin the client driver", "ref": "api#407", "url": "https://example.com/acme/api/pull/407", "at": "2026-01-14T10:18", "note": null }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "week",
+      "label": "7 days",
+      "count": 11,
+      "groups": [
+        {
+          "title": "Rate limiting for the public API",
+          "note": "2 PRs · In progress",
+          "tone": "plan",
+          "items": [
+            { "title": "Add a token bucket per API key", "ref": "api#412", "url": "https://example.com/acme/api/pull/412", "at": "2026-01-15T15:48", "note": null },
+            { "title": "Return Retry-After on 429", "ref": "api#415", "url": "https://example.com/acme/api/pull/415", "at": "2026-01-15T11:02", "note": null }
+          ]
+        },
+        {
+          "title": "Move to Postgres 18",
+          "note": "3 PRs · Closed",
+          "tone": "plan",
+          "items": [
+            { "title": "Run the upgrade on the staging database", "ref": "infra#199", "url": "https://example.com/acme/infra/pull/199", "at": "2026-01-14T17:12", "note": null },
+            { "title": "Drop the old extension", "ref": "api#409", "url": "https://example.com/acme/api/pull/409", "at": "2026-01-14T14:30", "note": null },
+            { "title": "Pin the client driver", "ref": "api#407", "url": "https://example.com/acme/api/pull/407", "at": "2026-01-14T10:18", "note": null }
+          ]
+        },
+        {
+          "title": "Onboarding guide",
+          "note": "2 PRs · Ready",
+          "tone": "plan",
+          "items": [
+            { "title": "First steps page", "ref": "docs#74", "url": "https://example.com/acme/docs/pull/74", "at": "2026-01-12T16:40", "note": null },
+            { "title": "Screenshots for the setup wizard", "ref": "docs#75", "url": "https://example.com/acme/docs/pull/75", "at": "2026-01-12T11:15", "note": null }
+          ]
+        },
+        {
+          "title": "Fixes",
+          "note": "2 PRs · one-off",
+          "tone": "kind",
+          "items": [
+            { "title": "Fix the flaky checkout test", "ref": "web#988", "url": "https://example.com/acme/web/pull/988", "at": "2026-01-15T13:20", "note": null },
+            { "title": "Stop the session cookie expiring early", "ref": "web#981", "url": "https://example.com/acme/web/pull/981", "at": "2026-01-10T15:02", "note": null }
+          ]
+        },
+        {
+          "title": "Docs",
+          "note": "1 PR · one-off",
+          "tone": "kind",
+          "items": [
+            { "title": "Clean up the API reference", "ref": "docs#77", "url": "https://example.com/acme/docs/pull/77", "at": "2026-01-15T09:41", "note": null }
+          ]
+        },
+        {
+          "title": "Maintenance",
+          "note": "1 PR · one-off",
+          "tone": "kind",
+          "items": [
+            { "title": "Bump the base image", "ref": "infra#196", "url": "https://example.com/acme/infra/pull/196", "at": "2026-01-11T09:30", "note": null }
+          ]
+        },
+        {
+          "title": "Reviewed",
+          "note": "3 PRs",
+          "tone": "reviewed",
+          "items": [
+            { "title": "Dark mode for settings", "ref": "web#990", "url": "https://example.com/acme/web/pull/990", "at": "2026-01-15T14:10", "note": "by riley · Approved" },
+            { "title": "Bump deps and changelog", "ref": "infra#203", "url": "https://example.com/acme/infra/pull/203", "at": "2026-01-15T10:05", "note": "by sam · Changes requested" },
+            { "title": "Investigate memory leak", "ref": "api#401", "url": "https://example.com/acme/api/pull/401", "at": "2026-01-13T12:44", "note": "by sam · Commented" }
+          ]
+        }
+      ]
+    }
+  ],
+  "standup": "Yesterday\n- Move to Postgres 18 (infra#199, api#409, api#407)\n\nToday\n- Rate limiting for the public API (api#412, api#415)\n- Fixes: Fix the flaky checkout test (web#988)\n- Docs: Clean up the API reference (docs#77)\n- Onboarding guide\n\nBlockers\n- None"
+}

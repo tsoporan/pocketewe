@@ -96,7 +96,11 @@ type Snapshot struct {
 	Build string `json:"build,omitempty"`
 	// Usage is set when the server records this viewer's use of the app and
 	// takes their feedback. The server fills it in.
-	Usage      bool        `json:"usage,omitempty"`
+	Usage bool `json:"usage,omitempty"`
+	// Shipped is the Shipped feed's host when the server has one
+	// (--shipped-feed), which shows the app's Shipped tab. The server fills
+	// it in.
+	Shipped    string      `json:"shipped,omitempty"`
 	Agents     []Agent     `json:"agents"`
 	Workspaces []Workspace `json:"workspaces"`
 	// Queue is the work lined up for agents: the unfinished items plus

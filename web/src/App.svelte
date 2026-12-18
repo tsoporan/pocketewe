@@ -5,7 +5,7 @@
   import { staleNotifications } from "./lib/push";
   import { agentItems, waitingCount } from "./lib/queue";
   import { Outbox, aboutWords } from "./lib/feedback";
-  import { NEW_HASH, SETTINGS_HASH, parseRoute, takeTapped } from "./lib/route";
+  import { LIST_HASH, NEW_HASH, SETTINGS_HASH, SHIPPED_HASH, parseRoute, takeTapped } from "./lib/route";
   import { workspaceList } from "./lib/start";
   import { connect, type Link } from "./lib/socket";
   import { usage } from "./lib/usage";
@@ -16,6 +16,7 @@
   import Feedback from "./Feedback.svelte";
   import NewTask from "./NewTask.svelte";
   import Settings from "./Settings.svelte";
+  import Shipped from "./Shipped.svelte";
 
   let agents: Agents = $state({});
   // Work lined up for agents, replaced whole by the snapshot and by any patch that carries it.
@@ -38,6 +39,10 @@
   let fixOpen = $state(false);
   // The server keeps the usage log and takes feedback.
   let logs = $state(false);
+  // The Shipped feed's host; null hides the Shipped tab (no --shipped-feed).
+  let shippedHost = $state<string | null>(null);
+  // The Shipped tab's "From … · updated …" line, for the header's status row.
+  let shippedLine = $state("");
   // A snapshot has arrived on the current socket (watches go out only then).
   let connected = $state(false);
   // The link as the socket reports it, and when the last frame came.
@@ -52,6 +57,8 @@
   const list = $derived(sections(agents));
   const count = $derived(Object.keys(agents).length);
   const paneId = $derived(route.view === "agent" ? route.paneId : null);
+  // The list's tab: Shipped only while the server has a feed.
+  const shippedTab = $derived(route.view === "shipped" && shippedHost !== null);
   const workspaceRows = $derived(workspaceList(workspaces));
   $effect(() => {
     const ws = paneId ? agents[paneId]?.workspace_id : undefined;
@@ -82,6 +89,7 @@
         loaded = true;
         connected = true;
         logs = msg.usage === true;
+        shippedHost = msg.shipped || null;
         usage.enable(logs);
         if (logs) void outbox.flush(socket.request);
         break;
@@ -316,29 +324,41 @@
     <header>
       <div class="actions">
         <a href={SETTINGS_HASH} class="settings">Settings</a>
+        {#if shippedHost}
+          <nav class="switch" aria-label="View">
+            <a href={LIST_HASH} aria-current={shippedTab ? undefined : "page"}>Agents</a>
+            <a href={SHIPPED_HASH} aria-current={shippedTab ? "page" : undefined}>Shipped</a>
+          </nav>
+        {/if}
         <!-- Select (several agents) comes with that feature; until then the + stands alone. -->
-        {#if loaded && role === "controller" && startKinds.length}
+        {#if !shippedTab && loaded && role === "controller" && startKinds.length}
           <a href={NEW_HASH} class="new" aria-label="New agent">
             <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.5v13M3.5 10h13" stroke="#e6fb04" stroke-width="2" fill="none" stroke-linecap="round"></path></svg>
           </a>
+        {:else}
+          <span class="new" aria-hidden="true"></span>
         {/if}
       </div>
-      <h1>Agents</h1>
-      <div class="status">
-        <span class={["dot", link.state]}></span>
-        <span class="status-words">
-          {#if link.state === "live"}
-            Connected to {host} · {count} {count === 1 ? "agent" : "agents"}
-          {:else}
-            {@const w = linkWords(link.state, link.retryAt, lastUpdate, now)}
-            <span>{w.title}</span>
-            {#if w.detail}<span class="status-detail">{w.detail}</span>{/if}
+      <h1>{shippedTab ? "Shipped" : "Agents"}</h1>
+      {#if shippedTab}
+        <div class="status">{shippedLine}</div>
+      {:else}
+        <div class="status">
+          <span class={["dot", link.state]}></span>
+          <span class="status-words">
+            {#if link.state === "live"}
+              Connected to {host} · {count} {count === 1 ? "agent" : "agents"}
+            {:else}
+              {@const w = linkWords(link.state, link.retryAt, lastUpdate, now)}
+              <span>{w.title}</span>
+              {#if w.detail}<span class="status-detail">{w.detail}</span>{/if}
+            {/if}
+          </span>
+          {#if link.state === "down" || link.state === "offline"}
+            <button type="button" class="retry" onclick={() => socket.retry()}>Retry</button>
           {/if}
-        </span>
-        {#if link.state === "down" || link.state === "offline"}
-          <button type="button" class="retry" onclick={() => socket.retry()}>Retry</button>
-        {/if}
-      </div>
+        </div>
+      {/if}
     </header>
 
     {#if expiry}
@@ -352,16 +372,20 @@
       </div>
     {/if}
 
-    {#each list as section (section.key)}
-      <section aria-label={section.title}>
-        <h2 class={section.key}>{section.title}<span class="count">{section.rows.length}</span></h2>
-        <div class="group">
-          {#each section.rows as agent (agent.pane_id)}
-            <AgentRow {agent} {now} lined={waitingCount(lined, agent.pane_id)} />
-          {/each}
-        </div>
-      </section>
-    {/each}
+    {#if shippedTab && shippedHost}
+      <Shipped host={shippedHost} {now} bind:line={shippedLine} />
+    {:else}
+      {#each list as section (section.key)}
+        <section aria-label={section.title}>
+          <h2 class={section.key}>{section.title}<span class="count">{section.rows.length}</span></h2>
+          <div class="group">
+            {#each section.rows as agent (agent.pane_id)}
+              <AgentRow {agent} {now} lined={waitingCount(lined, agent.pane_id)} />
+            {/each}
+          </div>
+        </section>
+      {/each}
+    {/if}
   </main>
   {#if fixOpen}
     <ExpirySheet ondone={() => (fixOpen = false)} />
@@ -388,7 +412,46 @@
   }
   .actions {
     display: flex;
+    align-items: center;
     justify-content: space-between;
+    gap: 8px;
+  }
+  /* [Agents | Shipped]: two links in one track, the current one lit. 44px
+     to tap; the track is 32px, as iOS draws a segmented control. It sits
+     against the +, leaving the Feedback button its place after Settings. */
+  .switch {
+    margin-left: auto;
+    display: flex;
+    padding: 2px;
+    border-radius: 9px;
+    background: #1c1c1e;
+  }
+  .switch a {
+    min-width: 76px;
+    min-height: 44px;
+    margin: -6px 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    font-weight: 600;
+    color: #a1a1a6;
+    text-decoration: none;
+    position: relative;
+    z-index: 0;
+  }
+  .switch a::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 6px 0;
+    border-radius: 7px;
+  }
+  .switch a[aria-current="page"] {
+    color: #f5f5f7;
+  }
+  .switch a[aria-current="page"]::before {
+    background: #3a3a3c;
   }
   /* The same type, size and colour as the back links on the other screens. */
   .settings {

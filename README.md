@@ -119,6 +119,7 @@ A notification is smaller, so it gets Allow once and Don't allow only when the w
 | `--agy-home DIR` | Where Antigravity keeps its sessions (default `~/.gemini/antigravity-cli`). It needs herdr's integration for it: `herdr integration install antigravity-cli`. |
 | `--name-tabs` | Name herdr tabs after their agents' sessions, as above. |
 | `--usage-log` | Keep a private log of how you use the app, and show a Feedback button on every screen. See below. |
+| `--shipped-feed URL` | Show a Shipped tab next to Agents, read from a feed on your computer. See below. |
 | `--read-only` | Refuse every input; only read herdr. |
 
 Logs: `journalctl --user -u pocketewe`.
@@ -129,6 +130,45 @@ Logs: `journalctl --user -u pocketewe`.
 
 - **`feedback.jsonl`**: what you write with the Feedback button, which is on every screen. Each note carries what was on that screen, the question it was asking, and your last 30 actions. One written with no connection waits on the phone.
 - **`usage.jsonl`**: the screens you open, what you tap, how long you type, and **the messages and answers you send, as written**. What you type into the terminal isn't kept, only its length, since that can be a password. It moves to `usage.1.jsonl` at 20 MB, replacing the last one.
+
+### A Shipped tab
+
+`--shipped-feed http://127.0.0.1:7411/api/shipped` adds a switch to the main screen, `[Agents | Shipped]`. Shipped lists what you merged today, yesterday and over 7 days, and copies a standup. pocketewe doesn't work any of that out: it reads the feed on the computer, checks its shape, and shows it. The phone never talks to the feed. Without the flag there is no switch.
+
+The feed answers `GET` with JSON:
+
+```json
+{
+  "fetched": "2026-01-15T16:30",
+  "error": "",
+  "periods": [
+    {
+      "key": "today",
+      "label": "Today",
+      "count": 4,
+      "groups": [
+        {
+          "title": "Rate limiting for the public API",
+          "note": "2 PRs · In progress",
+          "tone": "plan",
+          "items": [
+            { "title": "Add a token bucket per API key", "ref": "api#412", "url": "https://…/pull/412", "at": "2026-01-15T15:48", "note": null }
+          ]
+        }
+      ]
+    }
+  ],
+  "standup": "Yesterday\n- …\n\nToday\n- …\n\nBlockers\n- None"
+}
+```
+
+- **Times** (`fetched`, `at`) are the computer's local time to the minute, or RFC 3339 with an offset.
+- **`periods`** are the chips, in order; `key` is `today`, `yesterday` or `week` (others are shown too, with dates). `count` is the chip's number.
+- **`tone`** is `plan`, `kind` or `reviewed`, and only changes a heading's colour; any other is plain. `note` (group or item) is a short fact, or empty.
+- **`url`** must be `http` or `https`; the row opens it.
+- **`error`** is empty or null when all is well. Set with periods, it is shown above them, as when the feed's own source is down. A feed that doesn't answer, or answers with something else, gets a plain message and a Try again button.
+
+`just dev` serves a made-up feed (`internal/fakeherdr/testdata/shipped.json`).
 
 ### Moving from herdr-pocket
 

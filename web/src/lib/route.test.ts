@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { LIST_HASH, NEW_HASH, SETTINGS_HASH, agentHash, parseRoute, takeTapped } from "./route";
+import { LIST_HASH, NEW_HASH, SETTINGS_HASH, SHIPPED_HASH, agentHash, parseRoute, takeTapped } from "./route";
 import { tappedUrl } from "./notify";
 
 test("parseRoute", () => {
@@ -11,6 +11,7 @@ test("parseRoute", () => {
   expect(parseRoute("#agent=w1%3Ap1")).toEqual({ view: "agent", paneId: "w1:p1" });
   expect(parseRoute(SETTINGS_HASH)).toEqual({ view: "settings" });
   expect(parseRoute(NEW_HASH)).toEqual({ view: "new" });
+  expect(parseRoute(SHIPPED_HASH)).toEqual({ view: "shipped" });
 });
 
 test("agentHash round-trips through parseRoute", () => {

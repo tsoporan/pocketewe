@@ -4,6 +4,7 @@
 //
 //	fake-herdr --socket /tmp/fake-herdr.sock [--script internal/fakeherdr/testdata/demo-script.json] [--protocol 22] [--turn 20s]
 //	           [--transcripts internal/fakeherdr/testdata/claude --transcripts-out DIR]
+//	           [--shipped internal/fakeherdr/testdata/shipped.json --shipped-addr 127.0.0.1:8391]
 package main
 
 import (
@@ -11,6 +12,8 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -27,8 +30,15 @@ func main() {
 	turn := flag.Duration("turn", 0, "how long a prompted agent works before it goes idle by itself (0: until the script changes it)")
 	transcripts := flag.String("transcripts", "", "fixture Claude Code config dir to copy to --transcripts-out with its times moved up to now")
 	transcriptsOut := flag.String("transcripts-out", "", "where to write that copy (replaced)")
+	shipped := flag.String("shipped", "", "a Shipped feed fixture to serve, with its times moved up to now, at http://<--shipped-addr>/shipped")
+	shippedAddr := flag.String("shipped-addr", "127.0.0.1:8391", "loopback address for --shipped")
 	flag.Parse()
 	log.SetFlags(log.Ltime)
+	if *shipped != "" {
+		if err := serveShipped(*shipped, *shippedAddr); err != nil {
+			log.Fatal(err)
+		}
+	}
 	if *transcripts != "" {
 		if *transcriptsOut == "" {
 			log.Fatal("fake-herdr: --transcripts needs --transcripts-out")
@@ -99,5 +109,25 @@ func run(socket, script string, protocol int, turn time.Duration) error {
 	}
 	<-ctx.Done()
 	log.Print("fake-herdr stopping")
+	return nil
+}
+
+// serveShipped serves the Shipped feed fixture at path on addr until exit.
+func serveShipped(path, addr string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	feed, err := fakeherdr.FreshShipped(data, time.Now())
+	if err != nil {
+		return fmt.Errorf("fake-herdr: %s: %w", path, err)
+	}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	srv := &http.Server{Handler: fakeherdr.ShippedHandler(feed), ReadHeaderTimeout: 5 * time.Second}
+	go func() { _ = srv.Serve(ln) }()
+	log.Printf("fake-herdr: Shipped feed on http://%s/shipped", ln.Addr())
 	return nil
 }

@@ -22,6 +22,7 @@ import (
 	"github.com/tsoporan/pocketewe/internal/push"
 	"github.com/tsoporan/pocketewe/internal/queue"
 	"github.com/tsoporan/pocketewe/internal/server"
+	"github.com/tsoporan/pocketewe/internal/shipped"
 	agentstart "github.com/tsoporan/pocketewe/internal/start"
 	"github.com/tsoporan/pocketewe/internal/tailnet"
 	"github.com/tsoporan/pocketewe/internal/transcript"
@@ -103,6 +104,8 @@ type options struct {
 	noUploads bool
 	// usage keeps the usage log, in the state dir.
 	usage bool
+	// shipped is a --shipped-feed URL; "" hides the Shipped tab.
+	shipped string
 }
 
 func start(t *testing.T) env { return startWith(t, options{}) }
@@ -174,6 +177,13 @@ func startWith(t *testing.T, o options) env {
 		}
 		t.Cleanup(func() { l.Close() })
 		cfg.Usage = l
+	}
+	if o.shipped != "" {
+		u, err := shipped.CheckURL(o.shipped)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg.Shipped = shipped.NewClient(u)
 	}
 	var svc *push.Service
 	var sink *pushSink

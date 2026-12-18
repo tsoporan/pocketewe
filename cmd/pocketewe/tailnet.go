@@ -7,6 +7,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,6 +19,7 @@ import (
 	"github.com/tsoporan/pocketewe/internal/hub"
 	"github.com/tsoporan/pocketewe/internal/push"
 	"github.com/tsoporan/pocketewe/internal/server"
+	"github.com/tsoporan/pocketewe/internal/shipped"
 	"github.com/tsoporan/pocketewe/internal/tabs"
 	"github.com/tsoporan/pocketewe/internal/tailnet"
 	"github.com/tsoporan/pocketewe/internal/transcript"
@@ -42,6 +44,7 @@ type tailnetOptions struct {
 	tailscaleLogs bool
 	kinds         []hub.StartKind // --kinds
 	usageLog      bool            // --usage-log
+	shippedFeed   *url.URL        // --shipped-feed; nil: no Shipped tab
 }
 
 // node is the part of *tailnet.Node that serve uses.
@@ -144,6 +147,9 @@ func runTailnet(ctx context.Context, o tailnetOptions) error {
 		}
 		defer usageLog.Close()
 		cfg.Usage = usageLog
+	}
+	if o.shippedFeed != nil {
+		cfg.Shipped = shipped.NewClient(o.shippedFeed)
 	}
 	if o.readOnly {
 		cfg.Input = nil

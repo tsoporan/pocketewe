@@ -148,6 +148,8 @@ export interface Snapshot {
   build?: string;
   /** The server keeps a log of this viewer's use of the app, and takes their feedback (--usage-log). */
   usage?: true;
+  /** The Shipped feed's host when the server has one (--shipped-feed); absent hides the Shipped tab. */
+  shipped?: string;
   agents: Agent[];
   workspaces: Workspace[];
   /** Unfinished items plus those finished in the last 24 h; absent or null in old servers and tests. */

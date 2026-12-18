@@ -21,6 +21,7 @@ import (
 	"github.com/tsoporan/pocketewe/internal/hub"
 	"github.com/tsoporan/pocketewe/internal/push"
 	"github.com/tsoporan/pocketewe/internal/queue"
+	"github.com/tsoporan/pocketewe/internal/shipped"
 	"github.com/tsoporan/pocketewe/internal/start"
 	"github.com/tsoporan/pocketewe/internal/tailnet"
 	"github.com/tsoporan/pocketewe/internal/upload"
@@ -70,6 +71,9 @@ type Config struct {
 	// Usage records how the node's owner uses the app, and their feedback
 	// (--usage-log). Nil turns both off. No one else is ever recorded.
 	Usage *usage.Log
+	// Shipped is the Shipped tab's feed (--shipped-feed), served at GET
+	// /api/shipped. Nil hides the tab: the snapshot's shipped is empty.
+	Shipped *shipped.Client
 }
 
 // Server is the app's handler.
@@ -87,9 +91,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.handler.S
 func (s *Server) Shutdown(ctx context.Context) error { return s.requests.close(ctx) }
 
 // New returns the handler: GET /ws is the WebSocket, POST /api/answer is a
-// notification's answer, POST /api/upload is an image to send, the rest of
-// /api/ is reserved for read-only JSON endpoints (none yet), and everything
-// else is the PWA from static, with index.html for unknown extensionless
+// notification's answer, POST /api/upload is an image to send, GET
+// /api/shipped is the Shipped tab's feed (with --shipped-feed), the rest of
+// /api/ is reserved for read-only JSON endpoints, and everything else is the
+// PWA from static, with index.html for unknown extensionless
 // paths. It fails when the access rules leave no one in charge: a tagged node
 // without --allow.
 func New(h *hub.Hub, static fs.FS, cfg Config) (*Server, error) {
@@ -102,11 +107,14 @@ func New(h *hub.Hub, static fs.FS, cfg Config) (*Server, error) {
 	}
 	reqs := newRequests()
 	mux := http.NewServeMux()
-	ws := &wsHandler{build: bundleID(static), owner: cfg.Owner, hub: h, origins: cfg.Origins, input: cfg.Input, audit: cfg.Audit, push: cfg.Push, queue: cfg.Queue, starts: cfg.Starts, uploads: cfg.Uploads, usage: cfg.Usage, denyWait: denyWait, requests: reqs}
+	ws := &wsHandler{build: bundleID(static), owner: cfg.Owner, shipped: cfg.Shipped, hub: h, origins: cfg.Origins, input: cfg.Input, audit: cfg.Audit, push: cfg.Push, queue: cfg.Queue, starts: cfg.Starts, uploads: cfg.Uploads, usage: cfg.Usage, denyWait: denyWait, requests: reqs}
 	mux.Handle("GET /ws", ws)
 	// The notification's answer checks its own, stricter origin (api.go).
 	mux.HandleFunc("POST /api/answer", ws.answerHTTP)
 	mux.HandleFunc("POST /api/upload", ws.uploadHTTP)
+	if cfg.Shipped != nil {
+		mux.Handle("GET /api/shipped", sameSite(cfg.Origins, shippedHTTP(cfg.Shipped)))
+	}
 	mux.Handle("GET /api/", sameSite(cfg.Origins, http.NotFoundHandler()))
 	mux.Handle("GET /", spa(static))
 	auth := authenticate(cfg.Identity, a, mux)

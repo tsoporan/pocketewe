@@ -13,6 +13,9 @@ codex_fixtures := "internal/fakeherdr/testdata/codex"
 # just dev's copy of them, with the times moved up to now so ages read minutes.
 claude_fresh := env("XDG_RUNTIME_DIR") / "pocketewe-fake-claude"
 dev_addr := "127.0.0.1:8390"
+# The Shipped tab's fixture feed: made-up projects, served by fake-herdr.
+shipped_fixture := "internal/fakeherdr/testdata/shipped.json"
+shipped_addr := "127.0.0.1:8391"
 vite_port := "5173"
 vite_origin := "http://localhost:" + vite_port
 vite_origin_ip := "http://127.0.0.1:" + vite_port
@@ -77,7 +80,7 @@ dev:
     go build -o bin/ ./cmd/...
     # A socket left by a crashed run would pass the wait below too early.
     rm -f {{fake_socket}}
-    bin/fake-herdr --socket {{fake_socket}} --script {{demo_script}} --transcripts {{claude_fixtures}} --transcripts-out {{claude_fresh}} &
+    bin/fake-herdr --socket {{fake_socket}} --script {{demo_script}} --transcripts {{claude_fixtures}} --transcripts-out {{claude_fresh}} --shipped {{shipped_fixture}} --shipped-addr {{shipped_addr}} &
     fake_pid=$!
     until [ -S {{fake_socket}} ]; do
         kill -0 $fake_pid 2>/dev/null || { echo "fake-herdr exited" >&2; exit 1; }
@@ -85,7 +88,7 @@ dev:
     done
     # The demo script starts claude ready, codex at the trust dialog (asks
     # first) and gemini not installed (a timeout), all after 4 s.
-    bin/pocketewe --dev --dev-addr {{dev_addr}} --kinds claude,codex,gemini --dev-origin {{vite_origin}} --dev-origin {{vite_origin_ip}} --herdr-socket {{fake_socket}} --claude-config-dir {{claude_fresh}} --agy-home {{agy_fixtures}} --codex-home {{codex_fixtures}} --hostname studio --state-dir {{dev_state}} --usage-log &
+    bin/pocketewe --dev --dev-addr {{dev_addr}} --kinds claude,codex,gemini --dev-origin {{vite_origin}} --dev-origin {{vite_origin_ip}} --herdr-socket {{fake_socket}} --claude-config-dir {{claude_fresh}} --agy-home {{agy_fixtures}} --codex-home {{codex_fixtures}} --hostname studio --state-dir {{dev_state}} --usage-log --shipped-feed http://{{shipped_addr}}/shipped &
     cd web && bun run dev --host 127.0.0.1 --port {{vite_port}} --strictPort
 
 # The --dev server against the real herdr, read-only: it refuses all input

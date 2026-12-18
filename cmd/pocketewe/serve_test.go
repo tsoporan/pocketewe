@@ -443,6 +443,8 @@ func TestServeModeFlags(t *testing.T) {
 		{"--dev", "--allow", "friend@example.com"},
 		{"--dev", "--reader", "friend@example.com"},
 		{"--dev", "--read-only", "--name-tabs"},
+		{"--dev", "--shipped-feed", "127.0.0.1:7411/api/shipped"},
+		{"--dev", "--shipped-feed", "file:///etc/passwd"},
 	} {
 		if _, err := run(t, args...); !errors.Is(err, errUsage) {
 			t.Errorf("%v = %v, want a usage error", args, err)

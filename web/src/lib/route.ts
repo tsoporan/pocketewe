@@ -1,15 +1,17 @@
 // Hash routing: "#agent=<pane_id>" is an agent, SETTINGS_HASH is Settings,
-// NEW_HASH is New task; anything else, such as no hash or LIST_HASH, is the
+// NEW_HASH is New task, SHIPPED_HASH is the Shipped tab; anything else, such as no hash or LIST_HASH, is the
 // Agents list.
 
-export type Route = { view: "list" } | { view: "settings" } | { view: "new" } | { view: "agent"; paneId: string };
+export type Route = { view: "list" } | { view: "shipped" } | { view: "settings" } | { view: "new" } | { view: "agent"; paneId: string };
 
 export const SETTINGS_HASH = "#settings";
 export const NEW_HASH = "#/new";
+export const SHIPPED_HASH = "#shipped";
 
 export function parseRoute(hash: string): Route {
   if (hash === SETTINGS_HASH) return { view: "settings" };
   if (hash === NEW_HASH) return { view: "new" };
+  if (hash === SHIPPED_HASH) return { view: "shipped" };
   const params = new URLSearchParams(hash.replace(/^#/, ""));
   const paneId = params.get("agent");
   return paneId ? { view: "agent", paneId } : { view: "list" };

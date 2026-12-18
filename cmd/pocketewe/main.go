@@ -49,6 +49,7 @@ import (
 	"github.com/tsoporan/pocketewe/internal/push"
 	"github.com/tsoporan/pocketewe/internal/queue"
 	"github.com/tsoporan/pocketewe/internal/server"
+	"github.com/tsoporan/pocketewe/internal/shipped"
 	"github.com/tsoporan/pocketewe/internal/start"
 	"github.com/tsoporan/pocketewe/internal/tabs"
 	"github.com/tsoporan/pocketewe/internal/tailnet"
@@ -149,6 +150,12 @@ func serve(ctx context.Context, args []string) error {
 	readOnly := fs.Bool("read-only", false, "refuse every input from the app; only read herdr")
 	nameTabs := fs.Bool("name-tabs", false, "name each herdr tab after its agent's session title, while the tab still has a default name (off by default; not with --read-only)")
 	usageLog := fs.Bool("usage-log", false, "keep a private log, in the state dir, of how you use the app and what you send from it, and show a Feedback button on every screen (off by default; only ever the node owner's use)")
+	var shippedFeed *url.URL
+	fs.Func("shipped-feed", "the URL of a Shipped feed (JSON, see the README) that shows a Shipped tab next to Agents: what you merged, and a standup to copy (off by default)", func(v string) error {
+		u, err := shipped.CheckURL(v)
+		shippedFeed = u
+		return err
+	})
 	kindsFlag := fs.String("kinds", "claude,codex", "the agent kinds the app may start, comma-separated, from herdr's list")
 	stateDir := fs.String("state-dir", tailnet.DefaultStateDir(), "directory for the tailnet node, status, audit log, push and work queue (with --dev: $XDG_RUNTIME_DIR/pocketewe-dev-state, and a work queue per herdr socket)")
 	devRole := fs.String("dev-role", "controller", "with --dev, the fake viewer's role: controller or reader")
@@ -199,7 +206,7 @@ func serve(ctx context.Context, args []string) error {
 	if !*dev {
 		return serveTailnet(ctx, tailnetOptions{
 			stateDir: *stateDir, hostname: *hostname, socket: *socket, claudeDirs: claudeDirs, agyHome: *agyHome, codexHome: *codexHome, nameTabs: *nameTabs,
-			readOnly: *readOnly, allow: allow, readers: readers, tailscaleLogs: *tailscaleLogs, kinds: kinds, usageLog: *usageLog,
+			readOnly: *readOnly, allow: allow, readers: readers, tailscaleLogs: *tailscaleLogs, kinds: kinds, usageLog: *usageLog, shippedFeed: shippedFeed,
 		})
 	}
 	host := *hostname
@@ -213,7 +220,7 @@ func serve(ctx context.Context, args []string) error {
 	if *devRole != string(server.Controller) && *devRole != string(server.Reader) {
 		return fmt.Errorf("%w: --dev-role %q: want controller or reader", errUsage, *devRole)
 	}
-	opts := devOptions{agyHome: *agyHome, codexHome: *codexHome, nameTabs: *nameTabs, role: server.Role(*devRole), expiry: devExpiry, stateDir: *stateDir, kinds: kinds, usageLog: *usageLog}
+	opts := devOptions{agyHome: *agyHome, codexHome: *codexHome, nameTabs: *nameTabs, role: server.Role(*devRole), expiry: devExpiry, stateDir: *stateDir, kinds: kinds, usageLog: *usageLog, shippedFeed: shippedFeed}
 	if !flagSet(fs, "state-dir") {
 		// --dev never touches the real node's state dir.
 		opts.stateDir = devStateDir()
@@ -249,14 +256,15 @@ func parseDays(v string) (time.Duration, error) {
 
 // devOptions are the --dev-only knobs for exercising the UI.
 type devOptions struct {
-	agyHome   string // --agy-home
-	codexHome string // --codex-home
-	nameTabs  bool   // --name-tabs
-	role      server.Role
-	expiry    *time.Duration // nil: key expiry off
-	stateDir  string
-	kinds     []hub.StartKind // --kinds
-	usageLog  bool            // --usage-log
+	agyHome     string // --agy-home
+	codexHome   string // --codex-home
+	nameTabs    bool   // --name-tabs
+	role        server.Role
+	expiry      *time.Duration // nil: key expiry off
+	stateDir    string
+	kinds       []hub.StartKind // --kinds
+	usageLog    bool            // --usage-log
+	shippedFeed *url.URL        // --shipped-feed; nil: no Shipped tab
 }
 
 // The fake tailnet users --dev serves: the node's owner, or a reader.
@@ -366,6 +374,9 @@ func runDev(ctx context.Context, addr, socketFlag, host string, extraOrigins, cl
 		}
 		defer usageLog.Close()
 		cfg.Usage = usageLog
+	}
+	if opts.shippedFeed != nil {
+		cfg.Shipped = shipped.NewClient(opts.shippedFeed)
 	}
 	if opts.role == server.Reader {
 		cfg.Identity, cfg.Readers = devIdentity{peer: devReader}, []string{devReader.Login}
