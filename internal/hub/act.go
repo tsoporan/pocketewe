@@ -52,7 +52,7 @@ func (h *Hub) StillAsks(ctx context.Context, paneID string, q *answer.Question) 
 	if err != nil || moved {
 		return true, err
 	}
-	return now != nil && now.Prompt == q.Prompt && now.Seen.Equal(q.Seen), nil
+	return now != nil && now.Exact == q.Exact && now.Seen.Equal(q.Seen), nil
 }
 
 // sighting is a prompt on a pane's screen and when the hub first saw it.
@@ -66,8 +66,8 @@ type sighting struct {
 func (h *Hub) sightLocked(r *record, q *answer.Question) {
 	id := r.raw.PaneID
 	s, ok := h.sighted[id]
-	if !ok || s.prompt != q.Prompt || r.seenChange && s.at.Before(r.changedAt) {
-		s = sighting{prompt: q.Prompt, at: h.now()}
+	if !ok || s.prompt != q.Exact || r.seenChange && s.at.Before(r.changedAt) {
+		s = sighting{prompt: q.Exact, at: h.now()}
 	}
 	h.sighted[id] = s
 	q.Seen = s.at

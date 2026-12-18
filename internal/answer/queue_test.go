@@ -50,6 +50,12 @@ func TestPromptIDSurvivesAResize(t *testing.T) {
 	if a.Command == nil || b.Command == nil || a.Prompt != b.Prompt {
 		t.Errorf("wide %v %s, narrow %v %s", a.Command, a.Prompt, b.Command, b.Prompt)
 	}
+	// Before a key is sent white space counts: these do different things.
+	if c := strings.Replace(wide, "cache/images cache/songs", "cache/imagescache/songs", 1); a.On("p", c) || !a.On("p", wide) {
+		t.Error("another command passes for the one on the phone")
+	} else if Build("p", 1, c, Pending{}).ID == a.ID {
+		t.Error("another command has the same id")
+	}
 	if c := Build("p", 1, strings.Replace(wide, "songs", "covers", 1), Pending{}); c.Prompt == a.Prompt {
 		t.Error("another command has the same prompt id")
 	}
@@ -116,6 +122,10 @@ func TestSameCommand(t *testing.T) {
 		{"python -c '\nimport os\n\nprint(1)\n'", "python -c '\nimport os\n\nprint(1)\n'", true},
 		{"a\n\nb", "a b", false}, // the screen draws no blank row of its own
 		{"a\n\nb", "ab", false},
+		{"echo \\\n\nrm b", "echo \\\nrm b", false}, // the first runs rm, the second prints it
+		{"echo \\\nrm b", "echo \\\n\nrm b", false},
+		{"a\n\n\nb", "a\n\nb", false},
+		{"a\n\n\nb", "a\n \n\nb", true},
 		{"", "", false},
 		{"x", "", false},
 	} {

@@ -210,11 +210,14 @@ type Question struct {
 	// digit is sent: Codex's question queued under its work (shift+left).
 	// The digit goes only once the screen shows it (Opened).
 	Open []string `json:"-"`
-	// Prompt is PromptID: what the screen asks, the same however often the hub
-	// re-lists. Seen is when the hub first saw it there since the agent's
-	// status last changed. Together they tell whether an answered prompt is
-	// still up, and an identical one that follows from it.
+	// Prompt is PromptID, to tell one decision from the next. Exact is the
+	// prompt's whole text as it is on screen, the same however often the hub
+	// re-lists: no key is sent unless it still matches. Seen is when the hub
+	// first saw it there since the agent's status last changed; Exact and Seen
+	// together tell whether an answered prompt is still up, and an identical
+	// one that follows from it.
 	Prompt string    `json:"-"`
+	Exact  string    `json:"-"`
 	Seen   time.Time `json:"at"`
 	// Amend is set when a note can go with a No (see note.go), and Amending
 	// when its field is open already, at the computer: a digit would be typed
@@ -302,23 +305,25 @@ func SameCommand(screen, exact string) bool {
 		rows[i] = strings.TrimSpace(rows[i])
 		full = max(full, utf8.RuneCountInString(rows[i]))
 	}
-	broke := false // a line break of exact's own was taken since the last word
+	blank, last := 0, 0 // blank rows since the last one with text, and its width
 	for i, row := range rows {
-		if i > 0 {
-			trimmed := strings.TrimLeft(rest, " \t\r\n")
-			if trimmed == rest && !broke && utf8.RuneCountInString(rows[i-1]) < full {
-				return false // the screen broke the line where exact goes on
-			}
-			broke = broke || strings.Contains(rest[:len(rest)-len(trimmed)], "\n")
-			rest = trimmed
-		}
 		if row == "" {
-			if !broke {
-				return false // a blank row is never the screen's doing
-			}
+			blank++
 			continue
 		}
-		broke = false
+		if i > 0 {
+			trimmed := strings.TrimLeft(rest, " \t\r\n")
+			gap := rest[:len(rest)-len(trimmed)]
+			breaks := strings.Count(gap, "\n")
+			switch {
+			case blank > 0 && breaks != blank+1, blank == 0 && breaks > 1:
+				return false // blank lines count: after a "\\" one ends the command
+			case gap == "" && last < full:
+				return false // the screen broke the line where exact goes on
+			}
+			rest = trimmed
+		}
+		blank, last = 0, utf8.RuneCountInString(row)
 		for _, word := range strings.Fields(row) {
 			// Between two words of a row both have space, of any width: a tab
 			// shows as several.
@@ -776,6 +781,7 @@ func Build(paneID string, seq uint64, screen string, p Pending) Question {
 		Open:    open,
 		ID:      ID(paneID, seq, s),
 		Prompt:  PromptID(paneID, s),
+		Exact:   exactID(paneID, s),
 		Amend:   s.Kind == KindPermission && CanAmend(screen),
 		Kind:    s.Kind,
 		Where:   p.Cwd,
@@ -944,7 +950,8 @@ func ID(paneID string, seq uint64, s Screen) string {
 // while someone types a note into one.
 //
 // The text counts without its white space, rules and marks, which are drawn
-// anew when the pane changes width.
+// anew when the pane changes width. So "rm a b" and "rm ab" have the same
+// one: it must never decide whether a key is sent (Question.Exact does).
 func PromptID(paneID string, s Screen) string {
 	drawn := strings.NewReplacer("│", "", "╌", "", "─", "")
 	squash := func(t string) string { return strings.Join(strings.Fields(drawn.Replace(t)), "") }
@@ -953,9 +960,16 @@ func PromptID(paneID string, s Screen) string {
 	return ID(paneID, 0, s)
 }
 
+// exactID is ID without the hub's epoch and the options, which change while
+// someone types a note into one.
+func exactID(paneID string, s Screen) string {
+	s.Options = nil
+	return ID(paneID, 0, s)
+}
+
 // On reports whether screen still shows q of the pane, whatever its cursor or
 // its note field are doing.
-func (q Question) On(paneID, screen string) bool { return PromptID(paneID, Parse(screen)) == q.Prompt }
+func (q Question) On(paneID, screen string) bool { return exactID(paneID, Parse(screen)) == q.Exact }
 
 // dialogFooters are the key hints an agent draws under a dialog that takes
 // keys, lower-cased, and never under its plain prompt box.
