@@ -26,7 +26,7 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(err)
 	}
-	for name, dir := range map[string]string{"HOME": "home", "XDG_STATE_HOME": "state", "XDG_CONFIG_HOME": "config", "PATH": "bin"} {
+	for name, dir := range map[string]string{"HOME": "home", "XDG_STATE_HOME": "state", "XDG_CONFIG_HOME": "config", "XDG_RUNTIME_DIR": "run", "PATH": "bin"} {
 		p := filepath.Join(root, dir)
 		if err := os.MkdirAll(p, 0o700); err != nil {
 			panic(err)
@@ -42,6 +42,7 @@ func TestMain(m *testing.M) {
 	}
 	os.Unsetenv("CLAUDE_CONFIG_DIR")
 	os.Unsetenv("HERDR_SOCKET_PATH")
+	os.Unsetenv("HERDR_PANE_ID")
 	// Nothing in a test may start a real tsnet node; tests that need these
 	// replace them and restore the guard.
 	errRealNode := errors.New("test reached the real node")

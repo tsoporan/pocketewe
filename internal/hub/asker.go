@@ -2,10 +2,13 @@ package hub
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/tsoporan/pocketewe/internal/answer"
 	"github.com/tsoporan/pocketewe/internal/harness"
+	"github.com/tsoporan/pocketewe/internal/herdr"
 	"github.com/tsoporan/pocketewe/internal/transcript"
 )
 
@@ -16,8 +19,11 @@ func pendingFor(who harness.Asker, s answer.Screen, snap *transcript.Snapshot) a
 	var p answer.Pending
 	c := who.Call
 	if c == nil {
-		if s.From.Other {
-			return p
+		if s.From.Other || who.Evidence == harness.Ambiguous {
+			if who.Cwd != "" {
+				p.Cwd = transcript.ShortDir(who.Cwd)
+			}
+			return p // beyond that the screen's own words are all there is
 		}
 		if snap.Pending != nil && who.Evidence == harness.ByScreen {
 			p.LedHere = snap.Pending.LedHere // as for a CLI without an adapter
@@ -30,9 +36,7 @@ func pendingFor(who harness.Asker, s answer.Screen, snap *transcript.Snapshot) a
 	if c.Cwd != "" {
 		p.Cwd = transcript.ShortDir(c.Cwd)
 	}
-	if who.Evidence != harness.Ambiguous {
-		p.LedHere, p.Description = transcript.Summary(c.Why), c.About
-	}
+	p.LedHere, p.Description = transcript.Summary(c.Why), c.About
 	if c.Kind == harness.Execute && s.Command != "" {
 		var in struct {
 			Command string `json:"command"`
@@ -60,7 +64,7 @@ func asker(who harness.Asker, s answer.Screen, sess *harness.Session) *answer.As
 	}
 	first := who.Agents[0]
 	you(out, first)
-	if who.Call != nil && who.Evidence != harness.Ambiguous {
+	if who.Call != nil {
 		out.Why, out.About = who.Call.Why, who.Call.About
 	}
 	if first.ID == "" {
@@ -111,4 +115,77 @@ func agentName(a harness.Agent) string {
 		return a.Name
 	}
 	return strings.TrimSpace(a.Type + " agent")
+}
+
+const (
+	// asksMax bounds the asks kept per pane.
+	asksMax = 64
+	// asksLinger is how long an ask outlives its pane being blocked. A report
+	// can come a moment before herdr sees the prompt.
+	asksLinger = 5 * time.Second
+)
+
+// Asked takes what an agent's own hook reported: it is about to ask for an OK.
+// It only says who asks; that a prompt is up, the screen says.
+func (h *Hub) Asked(paneID, kind string, ask harness.Ask) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	r := h.records[paneID]
+	if r == nil || r.raw.Agent != kind {
+		return
+	}
+	asks := append(h.asks[paneID], ask)
+	h.asks[paneID] = asks[max(len(asks)-asksMax, 0):]
+	if pw := h.watched[paneID]; pw != nil {
+		pw.wakeDetail()
+	}
+}
+
+// asksOf are the asks reported for the agent's session sess, without those the
+// records show are over.
+func (h *Hub) asksOf(a herdr.Agent, sess *harness.Session) []harness.Ask {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	asks := slices.DeleteFunc(h.asks[a.PaneID], func(ask harness.Ask) bool { return ask.Over(sess) })
+	h.setAsksLocked(a.PaneID, asks)
+	var out []harness.Ask
+	for _, ask := range asks {
+		if a.AgentSession != nil && ask.Session == a.AgentSession.Value {
+			out = append(out, ask)
+		}
+	}
+	return out
+}
+
+func (h *Hub) setAsksLocked(pane string, asks []harness.Ask) {
+	if len(asks) == 0 {
+		delete(h.asks, pane)
+		return
+	}
+	h.asks[pane] = asks
+}
+
+// dropAskLocked forgets one ask, whose prompt is over. Callers hold h.mu.
+func (h *Hub) dropAskLocked(pane string, ask *harness.Ask) {
+	if ask == nil {
+		return
+	}
+	i := slices.IndexFunc(h.asks[pane], func(o harness.Ask) bool { return o.Agent == ask.Agent && o.At.Equal(ask.At) && o.Tool == ask.Tool })
+	if i >= 0 {
+		h.setAsksLocked(pane, slices.Delete(h.asks[pane], i, i+1))
+	}
+}
+
+// dropAsks forgets the asks of panes that are gone or no longer blocked.
+func (h *Hub) dropAsks() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	now := h.now()
+	for pane, asks := range h.asks {
+		r := h.records[pane]
+		if r != nil && (r.raw.AgentStatus == herdr.StatusBlocked || now.Sub(r.changedAt) < asksLinger || now.Sub(asks[len(asks)-1].At) < asksLinger) {
+			continue
+		}
+		delete(h.asks, pane)
+	}
 }

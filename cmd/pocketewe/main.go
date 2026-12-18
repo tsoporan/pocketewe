@@ -4,6 +4,8 @@
 //	pocketewe [serve] [flags]     run the server (the default)
 //	pocketewe install [-- flags]  write and start the systemd user unit
 //	pocketewe uninstall           stop and remove the unit
+//	pocketewe integration install|uninstall|status
+//	                              Claude Code's hook that says which agent asks
 //	pocketewe login               sign the node in to the tailnet
 //	pocketewe logout              remove the node from the tailnet
 //	pocketewe status              show the service and node state
@@ -61,13 +63,15 @@ import (
 
 // commands are the subcommands other than serve. Each parses its own args.
 var commands = map[string]func(ctx context.Context, args []string, stdout io.Writer) error{
-	"install":   runInstall,
-	"uninstall": runUninstall,
-	"login":     runLogin,
-	"logout":    runLogout,
-	"status":    runStatus,
-	"qr":        runQR,
-	"version":   runVersion,
+	"install":     runInstall,
+	"uninstall":   runUninstall,
+	"integration": runIntegration,
+	"login":       runLogin,
+	"logout":      runLogout,
+	"status":      runStatus,
+	"qr":          runQR,
+	"version":     runVersion,
+	"hook":        runHook, // for the integration, not for people
 }
 
 func main() {
@@ -104,7 +108,7 @@ func dispatch(ctx context.Context, args []string, stdout io.Writer) error {
 	if run, ok := commands[args[0]]; ok {
 		return run(ctx, args[1:], stdout)
 	}
-	return fmt.Errorf("%w: unknown command %q (want serve, install, uninstall, login, logout, status, qr or version)", errUsage, args[0])
+	return fmt.Errorf("%w: unknown command %q (want serve, install, uninstall, integration, login, logout, status, qr or version)", errUsage, args[0])
 }
 
 // parseFlags parses args into fs and refuses positional args, which no
@@ -422,6 +426,7 @@ func runDev(ctx context.Context, addr, socketFlag, host string, extraOrigins, cl
 	if err := h.Start(ctx); err != nil {
 		return fmt.Errorf("herdr at %s: %w", socket, err)
 	}
+	listenHooks(ctx, socket, h)
 	if opts.nameTabs {
 		go tabs.New(client, h.TabTitles, log.Printf).Run(ctx)
 	}

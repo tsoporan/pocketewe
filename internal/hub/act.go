@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/tsoporan/pocketewe/internal/answer"
+	"github.com/tsoporan/pocketewe/internal/harness"
 	"github.com/tsoporan/pocketewe/internal/herdr"
 )
 
@@ -55,21 +56,27 @@ func (h *Hub) StillAsks(ctx context.Context, paneID string, q *answer.Question) 
 	return now != nil && now.Prompt == q.Prompt && now.Seen.Equal(q.Seen), nil
 }
 
-// sighting is a prompt on a pane's screen and when the hub first saw it.
+// sighting is a prompt on a pane's screen, when the hub first saw it, and the
+// hook's report of it.
 type sighting struct {
 	prompt string
 	at     time.Time
+	ask    *harness.Ask
 }
 
 // sightLocked sets q.Seen. The same prompt after a status change is a new one.
-// Callers hold h.mu.
-func (h *Hub) sightLocked(r *record, q *answer.Question) {
+// ask is the hook's report of it, if that is known. Callers hold h.mu.
+func (h *Hub) sightLocked(r *record, q *answer.Question, ask *harness.Ask) {
 	id := r.raw.PaneID
 	s, ok := h.sighted[id]
 	if !ok || s.prompt != q.Prompt || r.seenChange && s.at.Before(r.changedAt) {
+		h.dropAskLocked(id, s.ask) // its prompt is gone
 		s = sighting{prompt: q.Prompt, at: h.now()}
-		h.sighted[id] = s
 	}
+	if ask != nil {
+		s.ask = ask
+	}
+	h.sighted[id] = s
 	q.Seen = s.at
 }
 
@@ -97,13 +104,13 @@ func (h *Hub) readQuestion(ctx context.Context, paneID string) (q *answer.Questi
 	if a.AgentStatus != herdr.StatusBlocked && !answer.DialogOpen(res.Text) {
 		return nil, false, nil
 	}
-	q = h.question(a, epoch, res.Text, snap)
+	q, ask := h.question(a, epoch, res.Text, snap)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.records[paneID] != r || r.epoch != epoch {
 		return nil, true, nil
 	}
-	h.sightLocked(r, q)
+	h.sightLocked(r, q, ask)
 	return q, false, nil
 }
 

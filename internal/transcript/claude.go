@@ -16,7 +16,11 @@ package transcript
 //     comes after </fork-boilerplate> and "Your directive:". The files can
 //     be very large (100 MB was seen).
 //
-// A call waiting for an OK is in its agent's file before the prompt shows. A
+// A subagent's call waiting for an OK is in its file before the prompt shows.
+// The main agent's often isn't: a message that says something and then asks is
+// written whole only once it's answered, so neither the call nor the words
+// before it can be read while it waits; the PermissionRequest hook has the
+// call. A
 // workflow's run is tied to the call that started it by the parent's result
 // for that call: toolUseResult {runId, workflowName, …}.
 
@@ -89,7 +93,7 @@ func (c *Claude) Session(id string) (*harness.Session, error) {
 		c.r.mu.Unlock()
 		return nil, ErrNotFound
 	}
-	main := harness.Agent{State: harness.Working, Prompt: f.st.prompt, PromptAt: f.st.turnStart, Open: f.st.calls()}
+	main := harness.Agent{State: harness.Working, Prompt: f.st.prompt, PromptAt: f.st.turnStart, Open: f.st.calls(), Closed: slices.Clone(f.st.closed)}
 	if f.st.ended() {
 		main.State = harness.Done
 	}
@@ -125,7 +129,7 @@ func (c *Claude) Session(id string) (*harness.Session, error) {
 		if m.meta.Finished || m.file != nil && m.file.st.ended() {
 			a.State = harness.Done
 		} else if m.file != nil {
-			a.Open = m.file.st.calls()
+			a.Open, a.Closed = m.file.st.calls(), slices.Clone(m.file.st.closed)
 		}
 		// Your prompt: that of the agent it goes back to, which the main
 		// agent started.
@@ -332,7 +336,7 @@ func (c *Claude) Shows(screen string, s answer.Screen, call harness.Call) bool {
 	case "Bash":
 		// A command taller than the screen isn't read: then the tool is all
 		// there is to go by.
-		return s.Tool == "Bash command" && (s.Command == "" || answer.SameText(s.Command, in.Command))
+		return s.Tool == "Bash command" && (s.Command == "" || answer.SameCommand(s.Command, in.Command))
 	case "AskUserQuestion":
 		if s.Tool != "" {
 			return false
@@ -376,6 +380,15 @@ var callKinds = map[string]harness.Kind{
 // CallKind is a Claude Code tool's kind.
 func CallKind(tool string) harness.Kind { return cmp.Or(callKinds[tool], harness.Other) }
 
+// callAbout is a call's own description, which Bash and Agent have.
+func callAbout(input json.RawMessage) string {
+	var in struct {
+		Description string `json:"description"`
+	}
+	_ = json.Unmarshal(input, &in)
+	return in.Description
+}
+
 // calls are the calls with no result yet, oldest first.
 func (s *state) calls() []harness.Call {
 	var open []*call
@@ -387,13 +400,9 @@ func (s *state) calls() []harness.Call {
 	slices.SortFunc(open, func(a, b *call) int { return a.seq - b.seq })
 	var out []harness.Call
 	for _, c := range open {
-		var in struct {
-			Description string `json:"description"`
-		}
-		_ = json.Unmarshal(c.input, &in)
 		out = append(out, harness.Call{
 			ID: ids[c], Tool: c.name, Kind: CallKind(c.name), Input: c.input,
-			Cwd: c.cwd, Why: c.why, About: in.Description, At: c.step.At,
+			Cwd: c.cwd, Why: c.why, About: callAbout(c.input), At: c.step.At,
 		})
 	}
 	return out
@@ -401,3 +410,26 @@ func (s *state) calls() []harness.Call {
 
 // ended reports whether the agent finished its turn.
 func (s *state) ended() bool { return s.stop == "end_turn" && len(s.open) == 0 }
+
+// ClaudeAsk reads the input of Claude Code's PermissionRequest hook, which
+// runs as it is about to ask for an OK, for a question too: {hook_event_name,
+// session_id, cwd, tool_name, tool_input, and in a subagent agent_id and
+// agent_type}. It has no tool_use_id.
+func ClaudeAsk(input []byte) (harness.Ask, bool) {
+	var in struct {
+		Event     string          `json:"hook_event_name"`
+		Session   string          `json:"session_id"`
+		AgentID   string          `json:"agent_id"`
+		AgentType string          `json:"agent_type"`
+		Tool      string          `json:"tool_name"`
+		Input     json.RawMessage `json:"tool_input"`
+		Cwd       string          `json:"cwd"`
+	}
+	if json.Unmarshal(input, &in) != nil || in.Event != "PermissionRequest" || in.Session == "" || in.Tool == "" {
+		return harness.Ask{}, false
+	}
+	return harness.Ask{
+		Session: in.Session, Agent: in.AgentID, Type: in.AgentType, Tool: in.Tool, Kind: CallKind(in.Tool),
+		About: callAbout(in.Input), Input: in.Input, Cwd: in.Cwd,
+	}, true
+}

@@ -134,20 +134,21 @@ func ago(d time.Duration) string {
 // question builds the blocked agent's question from its screen, with who asks
 // and the call it waits on from its session. epoch changes on every status
 // change the hub sees, so a second, identical prompt gets a new id.
-func (h *Hub) question(a herdr.Agent, epoch uint64, screen string, snap *transcript.Snapshot) *answer.Question {
+// The ask is the hook's report of it, when that is known.
+func (h *Hub) question(a herdr.Agent, epoch uint64, screen string, snap *transcript.Snapshot) (*answer.Question, *harness.Ask) {
 	ad := h.adapters[a.Agent]
 	if ad == nil || snap == nil || a.AgentSession == nil {
-		return plainQuestion(a, epoch, screen, snap)
+		return plainQuestion(a, epoch, screen, snap), nil
 	}
 	sess, err := ad.Session(a.AgentSession.Value)
 	if err != nil {
-		return plainQuestion(a, epoch, screen, snap) // logged when the snapshot was read
+		return plainQuestion(a, epoch, screen, snap), nil // logged when the snapshot was read
 	}
 	s := answer.Parse(screen)
-	who := harness.Who(ad, screen, s, sess, nil)
+	who := harness.Who(ad, screen, s, sess, h.asksOf(a, sess))
 	q := answer.Build(a.PaneID, epoch, screen, pendingFor(who, s, snap))
 	q.Asker = asker(who, s, sess)
-	return &q
+	return &q, who.Ask
 }
 
 // plainQuestion is question for a CLI without an adapter: the session's last
@@ -176,7 +177,7 @@ func plainQuestion(a herdr.Agent, epoch uint64, screen string, snap *transcript.
 			// only when the screen asks about that same command.
 			// agy's approval reads with Tool "Command"; matching its
 			// session's command is what lets its push carry buttons.
-			if s := answer.Parse(screen); (s.Tool == "Bash command" || s.Tool == "Command") && answer.SameText(s.Command, pd.Command) {
+			if s := answer.Parse(screen); (s.Tool == "Bash command" || s.Tool == "Command") && answer.SameCommand(s.Command, pd.Command) {
 				p.Command, p.Description = pd.Command, pd.Description
 			}
 		}

@@ -214,8 +214,9 @@ type Hub struct {
 	workspaces map[string]Workspace
 	subs       map[*Subscription]struct{}
 	watched    map[string]*paneWatch
-	answered   map[string]claim    // pane → the last question answered
-	sighted    map[string]sighting // pane → the prompt on its screen
+	answered   map[string]claim         // pane → the last question answered
+	sighted    map[string]sighting      // pane → the prompt on its screen
+	asks       map[string][]harness.Ask // pane → what its agent's hook reported, until it's over
 	online     bool
 	keyExpiry  *time.Time // the node key's; nil when expiry is off
 	expiry     *Expiry    // last published
@@ -276,6 +277,7 @@ func New(client *herdr.Client, host string, transcripts *transcript.Reader) *Hub
 		watched:     map[string]*paneWatch{},
 		answered:    map[string]claim{},
 		sighted:     map[string]sighting{},
+		asks:        map[string][]harness.Ask{},
 		epoch:       rand.Uint64(),
 		changed:     make(chan struct{}),
 		kick:        make(chan struct{}, 1),
@@ -661,6 +663,7 @@ func (h *Hub) enrich(ctx context.Context) {
 		case <-h.kick:
 		}
 		h.applyTranscripts(h.readTranscripts(h.rawAgents()))
+		h.dropAsks()
 	}
 }
 

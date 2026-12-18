@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/tsoporan/pocketewe/internal/answer"
 )
@@ -53,9 +54,9 @@ func TestWho(t *testing.T) {
 			[]Ask{ask("b", "same")}, ByHook, []string{"b"}, "call-b"},
 		{"two ask for the same", answer.Screen{Command: "same", From: from},
 			[]Agent{main, agent("a", "general-purpose", "", "same"), agent("b", "general-purpose", "", "same")},
-			[]Ask{ask("b", "same"), ask("a", "same")}, Ambiguous, []string{"a", "b"}, "call-a"},
+			[]Ask{ask("b", "same"), ask("a", "same")}, Ambiguous, []string{"a", "b"}, ""},
 		{"two might, and no hook", answer.Screen{Command: "same", From: from},
-			[]Agent{main, agent("a", "general-purpose", "", "same"), agent("b", "general-purpose", "", "same")}, nil, Ambiguous, []string{"a", "b"}, "call-a"},
+			[]Agent{main, agent("a", "general-purpose", "", "same"), agent("b", "general-purpose", "", "same")}, nil, Ambiguous, []string{"a", "b"}, ""},
 		{"the type on screen tells them apart", answer.Screen{Command: "same", From: from},
 			[]Agent{main, agent("a", "general-purpose", "", "same"), agent("b", "Explore", "", "same")}, nil, ByRecords, []string{"a"}, "call-a"},
 		{"so does the workflow", answer.Screen{Command: "same", From: answer.From{Other: true, Group: "docs"}},
@@ -85,5 +86,26 @@ func TestWho(t *testing.T) {
 	}
 	if got := Who(shell{}, "", answer.Screen{Command: "x", From: from}, nil, []Ask{ask("z", "x")}); got.Evidence != ByHook || got.Agents[0].Type != "general-purpose" {
 		t.Errorf("no session: %+v", got)
+	}
+}
+
+func TestAskOver(t *testing.T) {
+	at := time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)
+	ask := Ask{Agent: "a", Tool: "Bash", Input: cmd("same"), At: at}
+	closed := func(c string, when time.Time) []Call { return []Call{{Tool: "Bash", Input: cmd(c), At: when}} }
+	for name, tc := range map[string]struct {
+		agent Agent
+		want  bool
+	}{
+		"still waiting":             {Agent{ID: "a", State: Working}, false},
+		"it got its result":         {Agent{ID: "a", Closed: closed("same", at.Add(time.Second))}, true},
+		"another call did":          {Agent{ID: "a", Closed: closed("other", at.Add(time.Second))}, false},
+		"the same one, before":      {Agent{ID: "a", Closed: closed("same", at.Add(-time.Second))}, false},
+		"the agent ended":           {Agent{ID: "a", State: Done}, true},
+		"another agent's same call": {Agent{ID: "b", Closed: closed("same", at.Add(time.Second))}, false},
+	} {
+		if got := ask.Over(&Session{Agents: []Agent{{State: Done}, tc.agent}}); got != tc.want {
+			t.Errorf("%s: %v", name, got)
+		}
 	}
 }

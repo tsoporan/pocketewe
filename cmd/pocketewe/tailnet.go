@@ -188,6 +188,7 @@ func runTailnet(ctx context.Context, o tailnetOptions) error {
 	if err := h.Start(ctx); err != nil {
 		return fmt.Errorf("herdr at %s: %w", socket, err)
 	}
+	listenHooks(ctx, socket, h)
 	if o.nameTabs {
 		go tabs.New(client, h.TabTitles, log.Printf).Run(ctx)
 	}

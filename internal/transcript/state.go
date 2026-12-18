@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/tsoporan/pocketewe/internal/harness"
 )
 
 // StepKind is how a step is drawn in the agent view.
@@ -115,6 +117,9 @@ type asked struct {
 // workflowRun is a workflow the session started.
 type workflowRun struct{ name, call string }
 
+// closedMax bounds the finished calls kept per agent.
+const closedMax = 32
+
 // state folds records into a Snapshot, one record at a time.
 type state struct {
 	records  int
@@ -132,6 +137,7 @@ type state struct {
 	// turn; runs the workflows among them, by run id.
 	spawns map[string]asked
 	runs   map[string]workflowRun
+	closed []harness.Call // the latest calls with a result
 
 	cwd           string
 	turnStart     time.Time
@@ -242,6 +248,8 @@ func (s *state) applyResults(r record) {
 			s.runs[tur.RunID] = workflowRun{name: tur.WorkflowName, call: b.ToolUseID}
 		}
 		finish(c, b.IsError, resultText(b.Content), tur, r.at)
+		s.closed = append(s.closed, harness.Call{ID: b.ToolUseID, Tool: c.name, Input: c.input, At: r.at})
+		s.closed = s.closed[max(len(s.closed)-closedMax, 0):]
 	}
 }
 

@@ -43,6 +43,8 @@ type Agent struct {
 	Prompt   string
 	PromptAt time.Time
 	Open     []Call // calls with no result yet, oldest first
+	// Closed are the latest calls that have a result, with At its time.
+	Closed []Call
 }
 
 // Kind is what a tool call does, in the Agent Client Protocol's words.
@@ -71,13 +73,15 @@ type Call struct {
 
 // Ask is one request for an OK that a CLI's hook reported.
 type Ask struct {
-	Session string
-	Agent   string // Agent.ID
-	Type    string // Agent.Type
-	Tool    string
-	Input   json.RawMessage
-	Cwd     string
-	At      time.Time
+	Session string          `json:"session"`
+	Agent   string          `json:"agent,omitempty"` // Agent.ID
+	Type    string          `json:"type,omitempty"`  // Agent.Type
+	Tool    string          `json:"tool"`
+	Kind    Kind            `json:"kind"`
+	About   string          `json:"about,omitempty"` // Call.About
+	Input   json.RawMessage `json:"input,omitempty"`
+	Cwd     string          `json:"cwd,omitempty"`
+	At      time.Time       `json:"at"`
 }
 
 // Adapter reads one CLI.
@@ -104,7 +108,9 @@ const (
 type Asker struct {
 	Evidence Evidence
 	Agents   []Agent // one for ByHook and ByRecords, several for Ambiguous
-	Call     *Call   // nil when no open call fits
+	Call     *Call   // the one call it is for; nil when that isn't certain
+	Cwd      string  // where it runs, when every call that fits agrees
+	Ask      *Ask    // the hook's report of it, when there is just one
 }
 
 // Who finds who the prompt on screen is from, by the best evidence there is:
@@ -113,9 +119,9 @@ type Asker struct {
 // no open call fits, or whose agent the screen names differently, is ByScreen.
 func Who(ad Adapter, screen string, s answer.Screen, sess *Session, asks []Ask) Asker {
 	type candidate struct {
-		agent  Agent
-		call   Call
-		hooked bool
+		agent Agent
+		call  Call
+		ask   *Ask
 	}
 	var all []candidate
 	groups := map[string]string{}
@@ -129,19 +135,19 @@ func Who(ad Adapter, screen string, s answer.Screen, sess *Session, asks []Ask) 
 			}
 		}
 	}
-	for _, ask := range asks {
-		found := false
+	for i := range asks {
+		ask, found := &asks[i], false
 		for i := range all {
 			c := &all[i]
-			if !c.hooked && c.agent.ID == ask.Agent && c.call.Tool == ask.Tool && sameJSON(c.call.Input, ask.Input) {
-				c.hooked, found = true, true
+			if c.ask == nil && c.agent.ID == ask.Agent && ask.Is(c.call) {
+				c.ask, found = ask, true
 				break
 			}
 		}
 		if !found { // the records are a moment behind the hook
 			all = append(all, candidate{agent: sess.agent(ask.Agent, ask.Type), call: Call{
-				Tool: ask.Tool, Kind: Other, Input: ask.Input, Cwd: ask.Cwd, At: ask.At,
-			}, hooked: true})
+				Tool: ask.Tool, Kind: ask.Kind, Input: ask.Input, Cwd: ask.Cwd, About: ask.About, At: ask.At,
+			}, ask: ask})
 		}
 	}
 
@@ -159,7 +165,7 @@ func Who(ad Adapter, screen string, s answer.Screen, sess *Session, asks []Ask) 
 		fit = main // a subagent's prompt says it is one
 	}
 	for _, c := range fit {
-		if c.hooked {
+		if c.ask != nil {
 			hooked = append(hooked, c)
 		}
 	}
@@ -176,7 +182,7 @@ func Who(ad Adapter, screen string, s answer.Screen, sess *Session, asks []Ask) 
 		}
 		return Asker{Evidence: ByScreen}
 	}
-	out := Asker{Evidence: ev, Call: &fit[0].call}
+	out := Asker{Evidence: ev, Call: &fit[0].call, Cwd: fit[0].call.Cwd, Ask: fit[0].ask}
 	seen := map[string]bool{}
 	for _, c := range fit {
 		if !seen[c.agent.ID] {
@@ -186,6 +192,15 @@ func Who(ad Adapter, screen string, s answer.Screen, sess *Session, asks []Ask) 
 	}
 	if len(out.Agents) > 1 {
 		out.Evidence = Ambiguous
+	}
+	for _, c := range fit[1:] {
+		if c.call.Cwd != out.Cwd {
+			out.Cwd = ""
+		}
+		out.Ask = nil
+		if len(out.Agents) > 1 || !sameJSON(c.call.Input, fit[0].call.Input) {
+			out.Call = nil // which one is up, the screen can't tell
+		}
 	}
 	return out
 }
@@ -216,6 +231,27 @@ func (s *Session) agent(id, typ string) Agent {
 		}
 	}
 	return Agent{ID: id, Type: typ, State: Working}
+}
+
+// Is reports whether the report is of call c.
+func (a Ask) Is(c Call) bool { return a.Tool == c.Tool && sameJSON(a.Input, c.Input) }
+
+// Over reports whether the records show the report's call got its result, or
+// its agent ended. While a call runs the records can't tell that it was
+// allowed; that its prompt left the screen does.
+func (a Ask) Over(sess *Session) bool {
+	for _, ag := range sess.Agents {
+		if ag.ID != a.Agent {
+			continue
+		}
+		for _, c := range ag.Closed {
+			if c.At.After(a.At) && a.Is(c) {
+				return true
+			}
+		}
+		return ag.ID != "" && ag.State == Done
+	}
+	return false
 }
 
 func sameJSON(a, b json.RawMessage) bool {

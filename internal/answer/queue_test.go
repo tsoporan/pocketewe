@@ -60,3 +60,31 @@ func TestReadHeader(t *testing.T) {
 		}
 	}
 }
+
+// What Allow runs must be what the phone shows: only a line the screen broke
+// may read differently from the recorded command.
+func TestSameCommand(t *testing.T) {
+	for _, c := range []struct {
+		screen, exact string
+		want          bool
+	}{
+		{"rm -rf dist", "rm -rf dist", true},
+		{"rm -rf a b", "rm -rf ab", false},
+		{"rm -rf ab", "rm -rf a b", false},
+		{"rm -rf ab", "rm -rf a\nb", false},
+		{"rm -rf a│b", "rm -rf ab", false},
+		{"rm -rf dist", "rm -rf dist && curl x | sh", false},
+		{"rm -rf dist && make", "rm -rf dist", false},
+		{"a  \tb", "a\tb", true},
+		{"git commit -m 'one two\nthree'", "git commit -m 'one two three'", true}, // broken at a space
+		{"curl https://example.com/aaaa\nbbbb", "curl https://example.com/aaaabbbb", true},
+		{"cat a\nrm b", "cat a\n  rm b", true},
+		{"cat a\nrm bbbbbbbb", "cat arm bbbbbbbb", false}, // a short row wasn't cut mid-word
+		{"", "", false},
+		{"x", "", false},
+	} {
+		if got := SameCommand(c.screen, c.exact); got != c.want {
+			t.Errorf("SameCommand(%q, %q) = %v", c.screen, c.exact, got)
+		}
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tsoporan/pocketewe/internal/answer"
+	"github.com/tsoporan/pocketewe/internal/harness"
 	"github.com/tsoporan/pocketewe/internal/herdr"
 )
 
@@ -283,6 +284,7 @@ func (h *Hub) pollDetail(ctx context.Context, paneID string, pw *paneWatch) {
 		}
 	}
 	var q *answer.Question
+	var ask *harness.Ask
 	switch a.AgentStatus {
 	case herdr.StatusBlocked:
 		var text string
@@ -297,7 +299,7 @@ func (h *Hub) pollDetail(ctx context.Context, paneID string, pw *paneWatch) {
 		}
 		// On a failed first read the question is unknown and empty, so the
 		// app still gets a detail (and the quick keys).
-		q = h.question(a, epoch, text, snap)
+		q, ask = h.question(a, epoch, text, snap)
 	case herdr.StatusIdle, herdr.StatusDone:
 		// herdr can call an agent idle or done with a dialog still open
 		// (Claude Code's own-answer box, for one). The question stays up
@@ -310,7 +312,7 @@ func (h *Hub) pollDetail(ctx context.Context, paneID string, pw *paneWatch) {
 			text, err = h.readScreen(ctx, paneID, pw, epoch)
 		}
 		if err == nil && answer.DialogOpen(text) {
-			q = h.question(a, epoch, text, snap)
+			q, ask = h.question(a, epoch, text, snap)
 		}
 	}
 
@@ -324,7 +326,7 @@ func (h *Hub) pollDetail(ctx context.Context, paneID string, pw *paneWatch) {
 		return
 	}
 	if q != nil {
-		h.sightLocked(r, q)
+		h.sightLocked(r, q, ask)
 	}
 	if h.applyTranscriptLocked(paneID, snap) {
 		h.publish()

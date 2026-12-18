@@ -76,6 +76,9 @@ type Asker struct {
 	More int `json:"more,omitempty"`
 }
 
+// Known reports whether it is certain who asks.
+func (a *Asker) Known() bool { return a.Evidence == "hook" || a.Evidence == "records" }
+
 // AskingAgent is a subagent that asks.
 type AskingAgent struct {
 	Name string `json:"name"`
@@ -227,17 +230,50 @@ func readFrom(header string) From {
 	return From{Other: true, Group: m[1], Agent: m[2]}
 }
 
-// SameText reports whether two texts are the same but for white space and the
-// marks a screen adds where it wraps a line.
-func SameText(a, b string) bool { return b != "" && squash(a) == squash(b) }
-
-// HasText reports whether screen shows text, however it wraps it.
-func HasText(screen, text string) bool {
-	return text != "" && strings.Contains(squash(screen), squash(text))
+// SameCommand reports whether screen, a command as a screen shows it, is
+// exact. What an Allow runs depends on it, so they may differ only where the
+// screen breaks a line: there exact can have a line break or a space, or
+// nothing when the row is full and a word was cut. "rm a b" is not "rm ab".
+func SameCommand(screen, exact string) bool {
+	rows := strings.Split(strings.TrimSpace(screen), "\n")
+	rest, full := strings.TrimSpace(exact), 0
+	if rest == "" {
+		return false
+	}
+	for i := range rows {
+		rows[i] = strings.TrimSpace(rows[i])
+		full = max(full, utf8.RuneCountInString(rows[i]))
+	}
+	for i, row := range rows {
+		if i > 0 {
+			trimmed := strings.TrimLeft(rest, " \t\r\n")
+			if trimmed == rest && utf8.RuneCountInString(rows[i-1]) < full {
+				return false // the screen broke the line where exact goes on
+			}
+			rest = trimmed
+		}
+		for _, word := range strings.Fields(row) {
+			// Between two words of a row both have space, of any width: a tab
+			// shows as several.
+			after, ok := strings.CutPrefix(strings.TrimLeft(rest, " \t"), word)
+			if !ok {
+				return false
+			}
+			rest = after
+			row = strings.TrimLeft(strings.TrimPrefix(strings.TrimLeft(row, " \t"), word), " \t")
+			if row != "" && strings.TrimLeft(rest, " \t") == rest {
+				return false // the screen has a space where exact has none
+			}
+		}
+	}
+	return strings.TrimSpace(rest) == ""
 }
 
-func squash(s string) string {
-	return strings.ReplaceAll(strings.Join(strings.Fields(s), ""), "│", "")
+// HasText reports whether screen shows text, however it wraps it. It is for
+// finding a question or a path, never for telling two commands apart.
+func HasText(screen, text string) bool {
+	squash := func(s string) string { return strings.Join(strings.Fields(s), "") }
+	return text != "" && strings.Contains(squash(screen), squash(text))
 }
 
 var (

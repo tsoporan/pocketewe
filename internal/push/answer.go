@@ -45,11 +45,11 @@ type answerKeys struct {
 
 // NotifyKeys returns the keys of a question's "Allow once" and "Don't allow"
 // options when it may be answered from a notification: a permission prompt
-// for a command whose option 1 is "Allow once", and which the notification
-// shows whole. Anything else, such as a question or an edit, is answered in
+// for a command whose option 1 is "Allow once", which the notification shows
+// whole, from an agent that is known. Anything else, such as a question or an edit, is answered in
 // the app.
 func NotifyKeys(q *answer.Question) (allow, deny string, ok bool) {
-	if q == nil || q.Kind != answer.KindPermission || q.Command == nil || *q.Command == "" || q.ScreenOnly || tooLong(q) {
+	if q == nil || q.Kind != answer.KindPermission || q.Command == nil || *q.Command == "" || q.ScreenOnly || q.Asker != nil && !q.Asker.Known() || tooLong(q) {
 		return "", "", false
 	}
 	key := func(label string) string {
@@ -190,6 +190,8 @@ func noButtonsReason(q *answer.Question, canAct bool) string {
 		return "the command is too long to show whole"
 	case q.ScreenOnly:
 		return "the session hasn't confirmed the command"
+	case q.Asker != nil && !q.Asker.Known():
+		return "it isn't certain which agent asks"
 	}
 	return "its options are not Allow once and Don't allow"
 }
