@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { RequestBody, UsageEvent } from "./protocol";
 import type { RequestResult, Socket } from "./socket";
-import { Usage, kept } from "./usage";
+import { Usage, clip, kept } from "./usage";
 
 function memory() {
   const m = new Map<string, string>();
@@ -150,4 +150,16 @@ test("what was put aside and then sent isn't sent again by the next page", () =>
   const next = rig(store);
   next.u.enable(true);
   expect(next.sent).toEqual([]);
+});
+
+test("a cut never splits an emoji in half", () => {
+  const s = "Finished · 8:08 AM ET · 😀 and more";
+  for (let max = 2; max < s.length; max++) {
+    const out = clip(s, max);
+    expect(out.length).toBeLessThanOrEqual(max);
+    expect(out.endsWith("…")).toBe(true);
+    expect(JSON.parse(JSON.stringify(out))).toBe(out);
+    expect(out).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+  }
+  expect(clip("short", 10)).toBe("short");
 });

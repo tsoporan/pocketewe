@@ -223,8 +223,13 @@ export function kept(body: RequestBody): Record<string, unknown> {
   }
 }
 
-function clip(s: string, max: number): string {
-  return s.length > max ? `${s.slice(0, max - 1)}…` : s;
+// Cut to at most max UTF-16 units, never between the two halves of an emoji:
+// half of one is a lone surrogate, which most JSON readers refuse.
+export function clip(s: string, max: number): string {
+  if (s.length <= max) return s;
+  let end = max - 1;
+  if (/[\uD800-\uDBFF]/.test(s[end - 1] ?? "")) end--;
+  return `${s.slice(0, end)}…`;
 }
 
 function labelOf(el: Element): string {
