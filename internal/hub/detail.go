@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/tsoporan/pocketewe/internal/answer"
+	"github.com/tsoporan/pocketewe/internal/harness"
 	"github.com/tsoporan/pocketewe/internal/herdr"
 	"github.com/tsoporan/pocketewe/internal/transcript"
 )
@@ -130,11 +131,28 @@ func ago(d time.Duration) string {
 	}
 }
 
-// question builds the blocked agent's question from its screen, with the
-// transcript's pending call for the exact command and its context. epoch
-// changes on every status change the hub sees, so a second, identical
-// prompt gets a new id.
-func question(a herdr.Agent, epoch uint64, screen string, snap *transcript.Snapshot) *answer.Question {
+// question builds the blocked agent's question from its screen, with who asks
+// and the call it waits on from its session. epoch changes on every status
+// change the hub sees, so a second, identical prompt gets a new id.
+func (h *Hub) question(a herdr.Agent, epoch uint64, screen string, snap *transcript.Snapshot) *answer.Question {
+	ad := h.adapters[a.Agent]
+	if ad == nil || snap == nil || a.AgentSession == nil {
+		return plainQuestion(a, epoch, screen, snap)
+	}
+	sess, err := ad.Session(a.AgentSession.Value)
+	if err != nil {
+		return plainQuestion(a, epoch, screen, snap) // logged when the snapshot was read
+	}
+	s := answer.Parse(screen)
+	who := harness.Who(ad, screen, s, sess, nil)
+	q := answer.Build(a.PaneID, epoch, screen, pendingFor(who, s, snap))
+	q.Asker = asker(who, s, sess)
+	return &q
+}
+
+// plainQuestion is question for a CLI without an adapter: the session's last
+// call is taken to be what it asks about.
+func plainQuestion(a herdr.Agent, epoch uint64, screen string, snap *transcript.Snapshot) *answer.Question {
 	var p answer.Pending
 	cwd := a.Cwd
 	if snap != nil {
@@ -158,7 +176,7 @@ func question(a herdr.Agent, epoch uint64, screen string, snap *transcript.Snaps
 			// only when the screen asks about that same command.
 			// agy's approval reads with Tool "Command"; matching its
 			// session's command is what lets its push carry buttons.
-			if s := answer.Parse(screen); (s.Tool == "Bash command" || s.Tool == "Command") && sameCommand(s.Command, pd.Command) {
+			if s := answer.Parse(screen); (s.Tool == "Bash command" || s.Tool == "Command") && answer.SameText(s.Command, pd.Command) {
 				p.Command, p.Description = pd.Command, pd.Description
 			}
 		}
@@ -168,13 +186,6 @@ func question(a herdr.Agent, epoch uint64, screen string, snap *transcript.Snaps
 	}
 	q := answer.Build(a.PaneID, epoch, screen, p)
 	return &q
-}
-
-// sameCommand compares a command as the screen wraps it with the
-// transcript's, ignoring whitespace.
-func sameCommand(screen, exact string) bool {
-	squash := func(s string) string { return strings.Join(strings.Fields(s), "") }
-	return exact != "" && squash(screen) == squash(exact)
 }
 
 // agentLabel is herdr's display name for the agent, else the app's.

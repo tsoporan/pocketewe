@@ -97,7 +97,7 @@ func (h *Hub) readQuestion(ctx context.Context, paneID string) (q *answer.Questi
 	if a.AgentStatus != herdr.StatusBlocked && !answer.DialogOpen(res.Text) {
 		return nil, false, nil
 	}
-	q = question(a, epoch, res.Text, snap)
+	q = h.question(a, epoch, res.Text, snap)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.records[paneID] != r || r.epoch != epoch {

@@ -1,0 +1,21 @@
+● The plan has two parts, so a workflow fits.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Run a dynamic workflow?
+
+  Two small build steps
+
+  Phases:
+    1. Build
+       · "Build the settings toggle and store songs for offline use…"  · "Build the sync queue and replay it when the app is
+  back online…"
+
+  Dynamic workflows can use a lot of tokens quickly by running many subagents in parallel — which counts against your usage
+  limit. Stop a running workflow at any time with /workflows, or disable dynamic workflows in /config.
+
+  ❯ 1. Yes, run it
+    2. View raw script
+    3. No
+
+  tab to amend · ctrl+x r to report unwanted prompt · esc to cancel
+  ctrl+g to edit script in $EDITOR

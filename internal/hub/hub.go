@@ -37,6 +37,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tsoporan/pocketewe/internal/harness"
 	"github.com/tsoporan/pocketewe/internal/herdr"
 	"github.com/tsoporan/pocketewe/internal/queue"
 	"github.com/tsoporan/pocketewe/internal/start"
@@ -200,8 +201,10 @@ type Hub struct {
 	// readers are the other kinds' session readers, by herdr agent kind,
 	// set before Start (SetReader). A kind without one is terminal-source.
 	readers map[string]*transcript.Reader
-	host    string
-	now     func() time.Time
+	// adapters find who asks, by herdr agent kind; fixed by New.
+	adapters map[string]harness.Adapter
+	host     string
+	now      func() time.Time
 
 	mu         sync.Mutex
 	ctx        context.Context // Start's; pollers run under it
@@ -255,8 +258,13 @@ var ErrNotFound = errors.New("hub: no such agent")
 // snapshots. transcripts reads Claude Code sessions; nil leaves every agent
 // terminal-source. SetReader adds other kinds' readers.
 func New(client *herdr.Client, host string, transcripts *transcript.Reader) *Hub {
+	adapters := map[string]harness.Adapter{}
+	if transcripts != nil {
+		adapters["claude"] = transcript.NewClaude(transcripts)
+	}
 	return &Hub{
 		client:      client,
+		adapters:    adapters,
 		transcripts: transcripts,
 		host:        host,
 		now:         time.Now,

@@ -98,6 +98,8 @@ type block struct {
 // toolUseResult is the subset of the record-level toolUseResult object used
 // for step meta.
 type toolUseResult struct {
+	RunID           string  `json:"runId"`        // a Workflow call's
+	WorkflowName    string  `json:"workflowName"` // likewise
 	Type            string  `json:"type"`
 	Stdout          string  `json:"stdout"`
 	Content         string  `json:"content"`
@@ -110,7 +112,13 @@ type patch struct {
 
 // decodeLine parses one transcript line. It reports false for blank,
 // malformed or irrelevant lines; it never panics.
-func decodeLine(line []byte) (record, bool) {
+func decodeLine(line []byte) (record, bool) { return decode(line, false) }
+
+// decodeSide is decodeLine for a subagent's own file, whose records are all
+// side chain ones.
+func decodeSide(line []byte) (record, bool) { return decode(line, true) }
+
+func decode(line []byte, side bool) (record, bool) {
 	line = bytes.TrimSpace(line)
 	if len(line) == 0 || line[0] != '{' {
 		return record{}, false
@@ -128,7 +136,7 @@ func decodeLine(line []byte) (record, bool) {
 	default:
 		return record{}, false
 	}
-	if r.IsSidechain || r.Message == nil {
+	if r.IsSidechain && !side || r.Message == nil {
 		return record{}, false
 	}
 	r.at, _ = time.Parse(time.RFC3339Nano, r.Timestamp)

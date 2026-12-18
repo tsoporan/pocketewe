@@ -102,8 +102,18 @@ type call struct {
 	input   json.RawMessage
 	cwd     string
 	ledHere string
+	why     string // the assistant text since the last result, in full
 	seq     int
 }
+
+// asked is a prompt the person typed.
+type asked struct {
+	prompt string
+	at     time.Time
+}
+
+// workflowRun is a workflow the session started.
+type workflowRun struct{ name, call string }
 
 // state folds records into a Snapshot, one record at a time.
 type state struct {
@@ -115,6 +125,13 @@ type state struct {
 	turnText string // the latest assistant text of the current turn, summarized
 	lastMsg  string // the same text in full, bounded
 	lastAsk  Ask    // what the full text's end asks
+	said     string // the same text in full, until the next result comes in
+	stop     string // the last assistant record's stop_reason; "" after a prompt
+	prompt   string // the last prompt the person typed, shortened
+	// spawns are the calls that started agents, with the prompt of their
+	// turn; runs the workflows among them, by run id.
+	spawns map[string]asked
+	runs   map[string]workflowRun
 
 	cwd           string
 	turnStart     time.Time
@@ -125,7 +142,9 @@ type state struct {
 	customTitle   string
 }
 
-func newState() *state { return &state{open: map[string]*call{}} }
+func newState() *state {
+	return &state{open: map[string]*call{}, spawns: map[string]asked{}, runs: map[string]workflowRun{}}
+}
 
 func (s *state) apply(r record) {
 	s.records++
@@ -154,6 +173,9 @@ func (s *state) apply(r record) {
 		s.applyResults(r)
 	case "assistant":
 		s.lastAssistant = r.at
+		if r.Message != nil { // Claude Code's records only
+			s.stop = r.Message.StopReason
+		}
 		for _, b := range r.blocks {
 			switch b.Type {
 			case "text":
@@ -163,6 +185,7 @@ func (s *state) apply(r record) {
 				if t := strings.TrimSpace(b.Text); t != "" {
 					s.lastAsk = ReadAsk(t)
 					s.lastMsg = boundMessage(t, s.lastAsk.Text)
+					s.said = s.lastMsg
 				}
 			case "tool_use":
 				if b.ID == "" || b.Name == "" {
@@ -171,7 +194,11 @@ func (s *state) apply(r record) {
 				st := &Step{Kind: KindNow, Text: phrase(b.Name, b.Input, false), At: r.at}
 				s.push(st)
 				s.seq++
-				s.open[b.ID] = &call{step: st, name: b.Name, input: b.Input, cwd: s.cwd, ledHere: s.turnText, seq: s.seq}
+				s.open[b.ID] = &call{step: st, name: b.Name, input: b.Input, cwd: s.cwd, ledHere: s.turnText, why: s.said, seq: s.seq}
+				switch b.Name {
+				case "Agent", "Task", "Workflow":
+					s.spawns[b.ID] = asked{prompt: s.prompt, at: s.turnStart}
+				}
 			}
 		}
 	}
@@ -185,7 +212,8 @@ func (s *state) startTurn(r record) {
 		delete(s.open, id)
 	}
 	s.turnStart = r.at
-	s.turnText, s.lastMsg, s.lastAsk = "", "", Ask{}
+	s.turnText, s.lastMsg, s.lastAsk, s.said, s.stop = "", "", Ask{}, "", ""
+	s.prompt = clip(oneLine(imagePaths(r.prompt)), maxTask)
 	s.push(&Step{Kind: KindYou, Text: clip(oneLine(imagePaths(r.prompt)), 200), Meta: "You", At: r.at})
 }
 
@@ -200,6 +228,7 @@ func (s *state) applyResults(r record) {
 		if b.Type != "tool_result" {
 			continue
 		}
+		s.said = ""
 		c, ok := s.open[b.ToolUseID]
 		if !ok {
 			continue
@@ -208,6 +237,9 @@ func (s *state) applyResults(r record) {
 		var tur toolUseResult
 		if n == 1 { // toolUseResult belongs to the record's only result
 			tur = decodeResult(r.Result)
+		}
+		if tur.RunID != "" {
+			s.runs[tur.RunID] = workflowRun{name: tur.WorkflowName, call: b.ToolUseID}
 		}
 		finish(c, b.IsError, resultText(b.Content), tur, r.at)
 	}

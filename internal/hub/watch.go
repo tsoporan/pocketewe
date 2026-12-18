@@ -297,7 +297,7 @@ func (h *Hub) pollDetail(ctx context.Context, paneID string, pw *paneWatch) {
 		}
 		// On a failed first read the question is unknown and empty, so the
 		// app still gets a detail (and the quick keys).
-		q = question(a, epoch, text, snap)
+		q = h.question(a, epoch, text, snap)
 	case herdr.StatusIdle, herdr.StatusDone:
 		// herdr can call an agent idle or done with a dialog still open
 		// (Claude Code's own-answer box, for one). The question stays up
@@ -310,7 +310,7 @@ func (h *Hub) pollDetail(ctx context.Context, paneID string, pw *paneWatch) {
 			text, err = h.readScreen(ctx, paneID, pw, epoch)
 		}
 		if err == nil && answer.DialogOpen(text) {
-			q = question(a, epoch, text, snap)
+			q = h.question(a, epoch, text, snap)
 		}
 	}
 

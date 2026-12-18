@@ -54,6 +54,49 @@ const (
 	KindUnknown    Kind = "unknown"    // no answerable list found, or a command that can't be shown
 )
 
+// Asker is who asks a question, and where that came from.
+type Asker struct {
+	// Evidence is harness.Evidence: "hook" or "records" when it is known,
+	// "ambiguous" when Agents are all that could be asking, "screen" when
+	// only the screen says anything, which is then Kind.
+	Evidence string `json:"evidence"`
+	// Main is set when the main agent asks; Agents are the subagents.
+	Main   bool          `json:"main,omitempty"`
+	Agents []AskingAgent `json:"agents,omitempty"`
+	Kind   string        `json:"kind,omitempty"` // such as "general-purpose agent"
+	Group  *AskingGroup  `json:"group,omitempty"`
+	// You is the prompt of yours that led here, and YouAt when you sent it.
+	You   string     `json:"you,omitempty"`
+	YouAt *time.Time `json:"you_at,omitempty"`
+	// Why is what the agent said just before it asked, and About the call's
+	// own description.
+	Why   string `json:"why,omitempty"`
+	About string `json:"about,omitempty"`
+	// More is how many other prompts wait in the same pane behind this one.
+	More int `json:"more,omitempty"`
+}
+
+// AskingAgent is a subagent that asks.
+type AskingAgent struct {
+	Name string `json:"name"`
+	Type string `json:"type,omitempty"`
+	Task string `json:"task,omitempty"`
+}
+
+// AskingGroup is the workflow the asking agent is part of, with the agents of
+// its phase.
+type AskingGroup struct {
+	Name   string       `json:"name"`
+	Phase  string       `json:"phase,omitempty"`
+	Agents []GroupAgent `json:"agents"`
+}
+
+// GroupAgent is one agent of a group. State is "asking", "working" or "done".
+type GroupAgent struct {
+	Name  string `json:"name"`
+	State string `json:"state"`
+}
+
 // Option is one answer button. Key is the digit to send.
 type Option struct {
 	Key       string `json:"key"`
@@ -92,6 +135,8 @@ type Question struct {
 	// diff, the path or the URL, as the agent shows it. With a Command, it is
 	// what the agent adds to it: a warning, or why it asks.
 	Context string `json:"context,omitempty"`
+	// Asker is nil for a CLI whose sessions pocketewe can't tell apart yet.
+	Asker *Asker `json:"asker,omitempty"`
 	// Screen is the dialog part of the screen (see DialogTail), or all of it
 	// when an approval's context couldn't be read; only for KindUnknown: the
 	// app shows it above the keys.
@@ -156,10 +201,43 @@ type Screen struct {
 	Steps   []Step       // an AskUserQuestion's tab row
 	Review  []ReviewItem // set on its review step
 	Own     string       // the key of its "Type something." row
+	// From is who the header says asks: nothing for the main agent.
+	From From
 	// Pos and Of are the prompt's place among those waiting in the same pane,
 	// as when several subagents ask at once ("2 of 3"); 1 and 1 without a
 	// counter.
 	Pos, Of int
+}
+
+// From is what a prompt's header says of who asks. Claude Code names a
+// subagent's type or its workflow, never which of several it is.
+type From struct {
+	Other bool   // not the main agent
+	Agent string // `from the general-purpose agent`
+	Group string // `from the "offline-mode" workflow`
+}
+
+var headerFrom = regexp.MustCompile(` · from (?:the "(.+)" workflow$|the (.+) agent$)?`)
+
+func readFrom(header string) From {
+	m := headerFrom.FindStringSubmatch(header)
+	if m == nil {
+		return From{}
+	}
+	return From{Other: true, Group: m[1], Agent: m[2]}
+}
+
+// SameText reports whether two texts are the same but for white space and the
+// marks a screen adds where it wraps a line.
+func SameText(a, b string) bool { return b != "" && squash(a) == squash(b) }
+
+// HasText reports whether screen shows text, however it wraps it.
+func HasText(screen, text string) bool {
+	return text != "" && strings.Contains(squash(screen), squash(text))
+}
+
+func squash(s string) string {
+	return strings.ReplaceAll(strings.Join(strings.Fields(s), ""), "│", "")
 }
 
 var (
@@ -282,6 +360,7 @@ func Parse(text string) Screen {
 	slices.Reverse(s.Dialog)
 	if len(s.Dialog) > 0 {
 		s.Dialog[0], s.Pos, s.Of = readHeader(s.Dialog[0])
+		s.From = readFrom(s.Dialog[0])
 	}
 	if len(above) > 0 {
 		s.Prompt = above[0]
