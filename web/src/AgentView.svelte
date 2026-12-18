@@ -113,6 +113,10 @@
       (stepping && (!question || question.id === stepping.id || question.kind === "unknown") ? stepping : null) ??
       (question && question.id !== dismissed ? question : null),
   );
+  // The page under an open question shows what led to it. Once it's answered
+  // the page is the agent's again, under the confirmation: with only "what led
+  // here" (often empty) it read as a black screen.
+  const questionUp = $derived(!!shown && !sent);
   const position = $derived(waitingPosition(agents, paneId));
   const shownPosition = $derived(sent ? sent.position : position);
 
@@ -125,11 +129,11 @@
 
   const status = $derived(agent?.status ?? "unknown");
   const asking = $derived(!!detail && isAsking(status, detail.asks));
-  // The top card: the two-sentence now while a transcript agent works, else the
-  // whole last message; a terminal agent always shows its screen's last lines.
+  // The top card: the agent's latest message, clamped with a way to show it
+  // whole, also while it works (the two-sentence now lost what came before a
+  // "here's the preview:"); a terminal agent shows its screen's last lines.
   const cardText = $derived.by(() => {
     if (!detail) return null;
-    if (status === "working" && !terminalSource) return detail.now ? { text: detail.now, whole: false } : null;
     if (detail.last_message) return { text: detail.last_message, whole: true };
     return detail.now ? { text: detail.now, whole: false } : null;
   });
@@ -570,7 +574,7 @@
         </div>
       </header>
 
-      {#if shown}
+      {#if shown && questionUp}
         {#if shown.led_here}
           <section aria-label="What led here" class="card led">
             <span class="label">WHAT LED HERE</span>
@@ -671,7 +675,7 @@
         {/if}
       {/if}
 
-      {#if !shown && detail}
+      {#if !questionUp && detail}
         {#if !terminalSource && detail.steps.length > 0}
           <section aria-label="Steps" class="steps">
             <h2>Latest steps</h2>
@@ -707,7 +711,7 @@
         {/if}
       {/if}
 
-      {#if !shown}
+      {#if !questionUp}
         <p class="term-hint">The terminal is in the … menu.</p>
       {/if}
     {/if}
