@@ -335,6 +335,35 @@ func TestTerminalSourceDetail(t *testing.T) {
 	}
 }
 
+// A full-screen agent (Grok): herdr refuses its scrollback while it works
+// and, once it's done, can scroll for longer than its own timeout. Either
+// way its page shows the visible screen's last lines within two seconds,
+// not nothing until the read gives up.
+func TestFullScreenAgentLastLines(t *testing.T) {
+	for _, status := range []herdr.Status{herdr.StatusWorking, herdr.StatusDone} {
+		t.Run(string(status), func(t *testing.T) {
+			e := startWith(t, options{noTranscripts: true})
+			if err := e.fake.SetFullScreen("w1:p2", 6*time.Second); err != nil {
+				t.Fatal(err)
+			}
+			if err := e.fake.SetStatus("w1:p2", status); err != nil {
+				t.Fatal(err)
+			}
+			begin := time.Now()
+			c, d := watch(t, e, "w1:p2")
+			if d.LastMessage == nil {
+				d = waitFor(t, c, "detail", func(d hub.Detail) bool { return d.LastMessage != nil })
+			}
+			if took := time.Since(begin); took > 2*time.Second {
+				t.Errorf("last message after %v", took)
+			}
+			if *d.LastMessage == "" {
+				t.Error("empty last_message")
+			}
+		})
+	}
+}
+
 // The studio's Codex agent has no transcript even with transcripts on: its
 // last message is its screen's last lines, and it never asks.
 func TestCodexAgentLastLines(t *testing.T) {

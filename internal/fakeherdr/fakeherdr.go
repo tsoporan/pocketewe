@@ -77,20 +77,21 @@ func init() {
 
 // Server is a running fake herdr.
 type Server struct {
-	ln        net.Listener
-	wg        sync.WaitGroup
-	mu        sync.Mutex
-	protocol  int
-	fx        Fixture
-	seq       uint64
-	conns     map[net.Conn]struct{}
-	subs      map[*subscriber]struct{}
-	screens   map[string]string // SetScreen overrides, by pane id
-	sticky    map[string]bool   // KeepBlocked panes: a digit doesn't unblock them
-	inputs    []Input
-	onInput   func(Input)
-	turn      time.Duration // SetTurn; 0: a prompted agent works until SetStatus
-	holdTurns bool          // HoldTurns: a prompt doesn't start a turn
+	ln         net.Listener
+	wg         sync.WaitGroup
+	mu         sync.Mutex
+	protocol   int
+	fx         Fixture
+	seq        uint64
+	conns      map[net.Conn]struct{}
+	subs       map[*subscriber]struct{}
+	screens    map[string]string        // SetScreen overrides, by pane id
+	fullScreen map[string]time.Duration // SetFullScreen panes: how long a scrollback read scrolls
+	sticky     map[string]bool          // KeepBlocked panes: a digit doesn't unblock them
+	inputs     []Input
+	onInput    func(Input)
+	turn       time.Duration // SetTurn; 0: a prompted agent works until SetStatus
+	holdTurns  bool          // HoldTurns: a prompt doesn't start a turn
 
 	shells     []herdr.Pane            // panes with no agent (tab.create's root panes); not in agent.list
 	outcomes   map[string]StartOutcome // SetStartOutcome, by kind; StartReady when unset
@@ -127,13 +128,14 @@ func Listen(socketPath string, fx Fixture) (*Server, error) {
 		return nil, fmt.Errorf("fakeherdr: %w", err)
 	}
 	s := &Server{
-		ln:       ln,
-		protocol: herdr.MinProtocol,
-		fx:       fx,
-		conns:    map[net.Conn]struct{}{},
-		subs:     map[*subscriber]struct{}{},
-		screens:  map[string]string{},
-		sticky:   map[string]bool{},
+		ln:         ln,
+		protocol:   herdr.MinProtocol,
+		fx:         fx,
+		conns:      map[net.Conn]struct{}{},
+		subs:       map[*subscriber]struct{}{},
+		screens:    map[string]string{},
+		fullScreen: map[string]time.Duration{},
+		sticky:     map[string]bool{},
 
 		outcomes:   map[string]StartOutcome{},
 		startDelay: defaultStartDelay,

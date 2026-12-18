@@ -84,6 +84,20 @@ func (s *Server) SetScreen(paneID, text string) error {
 	return nil
 }
 
+// SetFullScreen marks a pane as running a full-screen app (Grok, for one),
+// whose history herdr reads by scrolling it: like herdr, agent.read refuses
+// any source but visible while the agent works or is blocked, and otherwise
+// takes scroll first (seen on 2026-12-13: past herdr's 5 s request timeout).
+func (s *Server) SetFullScreen(paneID string, scroll time.Duration) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.agent(paneID); err != nil {
+		return err
+	}
+	s.fullScreen[paneID] = scroll
+	return nil
+}
+
 // SetTurn makes every turn a prompt starts end by itself after d: the agent
 // goes from working back to idle, unless its status changed meanwhile. Zero
 // (the default) leaves it working until SetStatus, as tests usually want.
@@ -243,6 +257,19 @@ func (s *Server) read(raw json.RawMessage) (any, *errorBody) {
 	a, eb := s.target(p.Target)
 	if eb != nil {
 		return nil, eb
+	}
+	if scroll, ok := s.fullScreen[a.PaneID]; ok && p.Source != herdr.SourceVisible {
+		if a.AgentStatus == herdr.StatusWorking || a.AgentStatus == herdr.StatusBlocked {
+			return nil, &errorBody{Code: "agent_not_idle", Message: "cannot read while " + a.PaneID + " is " + string(a.AgentStatus) +
+				": its alternate-screen history can only be captured by scrolling while idle"}
+		}
+		// Scrolling doesn't hold up other requests: the caller holds s.mu.
+		s.mu.Unlock()
+		time.Sleep(scroll)
+		s.mu.Lock()
+		if a, eb = s.target(p.Target); eb != nil {
+			return nil, eb
+		}
 	}
 	text, truncated := s.screen(a), false
 	if p.Lines != nil && p.Source != herdr.SourceVisible {

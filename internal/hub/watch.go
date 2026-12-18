@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"time"
 
@@ -21,6 +22,12 @@ import (
 const (
 	detailEvery = time.Second
 	outputEvery = 250 * time.Millisecond
+	// A recent-unwrapped read of a full-screen app (Grok) is herdr scrolling
+	// it, which can take until the request times out, holding the detail
+	// back. It gets recentWait; after a failure the visible screen is used
+	// for recentPause or until the status changes.
+	recentWait  = 1500 * time.Millisecond
+	recentPause = time.Minute
 )
 
 type paneWatch struct {
@@ -35,7 +42,11 @@ type paneWatch struct {
 	readErr    string      // last screen read error, logged once
 	recent     string      // last recent-unwrapped read, for a terminal-source agent
 	recentErr  string      // last recent-unwrapped read error, logged once
+	recentOff  time.Time   // until then, or the next status, the visible screen
+	recentAt   uint64      // stands in for recent reads; the epoch it was set in
 }
+
+var errRecentPaused = errors.New("recent reads paused")
 
 // screenRead is one read of the visible screen.
 type screenRead struct {
@@ -235,19 +246,41 @@ func (h *Hub) pollDetail(ctx context.Context, paneID string, pw *paneWatch) {
 
 	snap := h.readTranscript(a)
 	// A terminal-source agent's last message comes from recent scrollback,
-	// reflowed. A failed read keeps the last one.
+	// reflowed. herdr refuses that for a full-screen app (Grok) while it
+	// works and can take seconds once it's done, so a failed or paused read
+	// falls back to the visible screen; when both fail the last one is kept.
 	var recent *string
+	h.mu.Lock()
+	tryRecent := pw.recentAt != epoch || time.Now().After(pw.recentOff)
+	h.mu.Unlock()
 	if snap == nil {
-		res, err := h.client.Read(ctx, paneID, herdr.SourceRecentUnwrapped, recentReadLines)
-		h.mu.Lock()
-		switch {
-		case err == nil:
-			recent, pw.recentErr = &res.Text, ""
-		case ctx.Err() == nil && err.Error() != pw.recentErr:
-			log.Printf("hub: read recent lines of %s: %v", paneID, err)
-			pw.recentErr = err.Error()
+		err := errRecentPaused
+		if tryRecent {
+			rctx, cancel := context.WithTimeout(ctx, recentWait)
+			var res herdr.ReadResult
+			res, err = h.client.Read(rctx, paneID, herdr.SourceRecentUnwrapped, recentReadLines)
+			cancel()
+			h.mu.Lock()
+			switch {
+			case err == nil:
+				recent, pw.recentErr = &res.Text, ""
+			case ctx.Err() == nil:
+				pw.recentOff, pw.recentAt = time.Now().Add(recentPause), epoch
+				if err.Error() != pw.recentErr {
+					log.Printf("hub: read recent lines of %s: %v", paneID, err)
+					pw.recentErr = err.Error()
+				}
+			}
+			h.mu.Unlock()
 		}
-		h.mu.Unlock()
+		if err != nil && ctx.Err() == nil {
+			if cached != nil {
+				recent = &cached.text
+			} else if text, err := h.readScreen(ctx, paneID, pw, epoch); err == nil {
+				cached = &screenRead{text: text, at: time.Now(), epoch: epoch} // the status switch below reuses it
+				recent = &text
+			}
+		}
 	}
 	var q *answer.Question
 	switch a.AgentStatus {
