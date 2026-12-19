@@ -82,17 +82,30 @@ func (h *Hub) readQuestion(ctx context.Context, paneID string) (q *answer.Questi
 		h.mu.Unlock()
 		return nil, false, ErrNotFound
 	}
-	a, epoch := r.raw, r.epoch
+	a, epoch, holds, looks := r.raw, r.epoch, r.holds, h.looksLocked(r)
 	h.mu.Unlock()
 	switch a.AgentStatus {
 	case herdr.StatusBlocked, herdr.StatusIdle, herdr.StatusDone:
 	default:
-		return nil, false, nil
+		if !looks {
+			return nil, false, nil
+		}
 	}
 	snap := h.readTranscript(a)
 	res, err := h.client.Read(ctx, paneID, herdr.SourceVisible, 0)
 	if err != nil {
 		return nil, false, err
+	}
+	h.mu.Lock()
+	if h.records[paneID] != r || r.epoch != epoch {
+		h.mu.Unlock()
+		return nil, true, nil
+	}
+	over := h.settleLocked(r, res.Text, holds)
+	moved = over && looks && r.raw.AgentStatus == herdr.StatusBlocked
+	h.mu.Unlock()
+	if over {
+		return nil, moved, nil
 	}
 	if a.AgentStatus != herdr.StatusBlocked && !answer.DialogOpen(res.Text) {
 		return nil, false, nil

@@ -221,6 +221,24 @@ func (s *Server) SetPrompts(paneID string, guard time.Duration, screens ...strin
 	return nil
 }
 
+// Misread changes the status herdr reports for a pane and leaves its screen
+// alone, as when herdr takes a named Claude Code session for working while a
+// subagent's prompt is up (2.1.351 on 2026-12-19).
+func (s *Server) Misread(paneID string, status herdr.Status) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a, err := s.agent(paneID)
+	if err != nil {
+		return err
+	}
+	prompts := s.queued[paneID]
+	s.setStatus(a, status)
+	if prompts != nil {
+		s.queued[paneID] = prompts
+	}
+	return nil
+}
+
 // screen returns the text agent.read shows for a. Callers hold s.mu.
 func (s *Server) screen(a *herdr.Agent) string {
 	if q := s.queued[a.PaneID]; q != nil {
@@ -434,6 +452,9 @@ func (s *Server) sendKeys(raw json.RawMessage) (any, *errorBody) {
 			s.notes[a.PaneID] = append(s.notes[a.PaneID], queue.notes...)
 			if len(queue.screens) > 1 {
 				*queue = promptQueue{screens: queue.screens[1:], guard: queue.guard, since: time.Now(), cursor: 1}
+				a.Revision++
+			} else if a.AgentStatus == herdr.StatusWorking { // see Misread
+				delete(s.queued, a.PaneID)
 				a.Revision++
 			} else {
 				s.setStatus(a, herdr.StatusWorking)

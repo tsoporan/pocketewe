@@ -546,6 +546,39 @@ func TestAnswerNotTaken(t *testing.T) {
 	}
 }
 
+// herdr takes the pane for working while a prompt is up, and would pass input
+// on: the app refuses it still, and the question can be answered.
+func TestPromptHerdrMisses(t *testing.T) {
+	e := start(t)
+	b, err := os.ReadFile("../answer/testdata/claude-bash-named.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.fake.SetPrompts("w1:p1", 0, string(b)); err != nil {
+		t.Fatal(err)
+	}
+	c, d := watch(t, e, "w1:p1")
+	if err := e.fake.Misread("w1:p1", herdr.StatusWorking); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.fake.SetFocus("w1:p3"); err != nil { // the hub lists the agents again
+		t.Fatal(err)
+	}
+	waitFor(t, c, "patch", func(p hub.Patch) bool { a := p.Agents["w1:p3"]; return a != nil && a.Focused })
+	for _, typ := range []string{"text", "prompt"} {
+		send(t, c, map[string]string{"id": typ, "type": typ, "pane_id": "w1:p1", "text": "1"})
+		wantCode(t, ack(t, c, typ), server.CodeAgentBlocked)
+	}
+	if got := inputs(e.fake, "w1:p1"); len(got) != 0 {
+		t.Fatalf("inputs %+v", got)
+	}
+	send(t, c, map[string]string{"id": "a1", "type": "answer", "pane_id": "w1:p1", "question_id": d.Question.ID, "option": "1"})
+	ackThenWorking(t, c, "a1", "w1:p1")
+	if got := inputs(e.fake, "w1:p1"); len(got) != 1 || !slices.Equal(got[0].Keys, []string{"1"}) {
+		t.Errorf("inputs %+v", got)
+	}
+}
+
 // Raw text could pick an option, so it is refused while the agent is blocked.
 func TestTextToBlockedAgent(t *testing.T) {
 	e := start(t)

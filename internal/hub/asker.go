@@ -135,7 +135,8 @@ const (
 )
 
 // Asked takes what an agent's own hook reported: it is about to ask for an OK.
-// It only says who asks; that a prompt is up, the screen says.
+// It says who asks, and that the screen is worth a read; that a prompt is up,
+// the screen says.
 func (h *Hub) Asked(paneID, kind string, ask harness.Ask) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -143,13 +144,10 @@ func (h *Hub) Asked(paneID, kind string, ask harness.Ask) {
 	if r == nil || r.raw.Agent != kind {
 		return
 	}
+	r.lookUntil = h.now().Add(lookFor)
 	asks := append(h.asks[paneID], ask)
 	h.asks[paneID] = asks[max(len(asks)-asksMax, 0):]
-	if pw := h.watched[paneID]; pw != nil {
-		pw.wakeDetail()
-	} else {
-		h.kickAsks()
-	}
+	h.readSoonLocked(paneID)
 }
 
 // asksOf are the asks reported for the agent's session sess that can still be
@@ -195,7 +193,7 @@ func (h *Hub) retireAskLocked(r *record) {
 		return
 	}
 	r.ask, r.askPrompt = nil, ""
-	i := slices.IndexFunc(h.asks[pane], func(o harness.Ask) bool { return o.Agent == ask.Agent && o.At.Equal(ask.At) && o.Tool == ask.Tool })
+	i := slices.IndexFunc(h.asks[pane], func(o harness.Ask) bool { return sameAsk(o, *ask) })
 	if i >= 0 {
 		h.setAsksLocked(pane, slices.Delete(h.asks[pane], i, i+1))
 	}

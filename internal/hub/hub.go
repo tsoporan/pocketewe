@@ -149,7 +149,10 @@ func Name(a herdr.Agent) string {
 }
 
 type record struct {
+	// raw is herdr's record, but with the status the hub goes by; said is
+	// herdr's own word (see held.go).
 	raw       herdr.Agent
+	said      herdr.Status
 	snap      *transcript.Snapshot // nil: no usable transcript
 	line      string
 	changedAt time.Time
@@ -168,6 +171,16 @@ type record struct {
 	// alert the engine holds isn't dropped as stale.
 	pushSeq uint64
 	catchUp bool
+	// kept is set when a status event changed nothing for the hub, so the
+	// re-list that catches up on it must leave the question ids alone.
+	kept bool
+	// holds counts the times herdr said working while a prompt was up;
+	// sure is the last of them a later read of the screen showed it through.
+	holds, sure uint64
+	// lookUntil ends the reads of a working pane's screen for a prompt.
+	// goneAt is when a held pane's screen first showed none.
+	lookUntil time.Time
+	goneAt    time.Time
 	// decisions are what the pane waits on you for, the one on screen first.
 	// front tells that one apart from the next, since the pane was blocked;
 	// follows is set once another took its place without a status change.
@@ -493,6 +506,7 @@ func (h *Hub) statusChangedLocked(r *record) {
 	r.epoch = h.epoch
 	r.pushSeq = h.epoch
 	r.decisions, r.front, r.follows = nil, "", false
+	r.goneAt, r.sure = time.Time{}, r.holds
 	h.retireAskLocked(r)
 	h.kickAsks()
 }
@@ -510,10 +524,11 @@ func (h *Hub) applyLists(agents []herdr.Agent, workspaces []herdr.Workspace, sna
 		switch {
 		case r == nil:
 			h.epoch++
-			r = &record{changedAt: now, epoch: h.epoch, pushSeq: h.epoch}
-		case r.raw.AgentStatus != a.AgentStatus:
-			h.statusChangedLocked(r)
-		case r.raw.StateChangeSeq != a.StateChangeSeq:
+			// A prompt that was up before the hub started has no report.
+			r = &record{raw: a, said: a.AgentStatus, changedAt: now, epoch: h.epoch, pushSeq: h.epoch, lookUntil: now.Add(lookFor)}
+		case r.said != a.AgentStatus:
+			h.heardLocked(r, a.AgentStatus)
+		case r.raw.StateChangeSeq != a.StateChangeSeq && !r.kept:
 			// The same status, but herdr saw a change the hub missed (say,
 			// blocked on another prompt while disconnected). The first
 			// re-list after a status event also lands here, since events
@@ -524,8 +539,9 @@ func (h *Hub) applyLists(agents []herdr.Agent, workspaces []herdr.Workspace, sna
 				r.pushSeq = h.epoch
 			}
 		}
-		r.catchUp = false
+		r.catchUp, r.kept = false, false
 		h.typedLocked(r, a.Focused, snaps[a.PaneID])
+		a.AgentStatus = r.raw.AgentStatus
 		r.raw = a
 		r.snap = snaps[a.PaneID]
 		r.line = Line(r.raw, r.snap, now)
@@ -548,16 +564,13 @@ func (h *Hub) applyStatus(ev herdr.AgentStatusChanged) bool {
 	if !ok {
 		return false
 	}
-	if r.raw.AgentStatus != ev.AgentStatus {
-		r.raw.AgentStatus = ev.AgentStatus
-		h.statusChangedLocked(r)
-		r.catchUp = true // the event carries no seq; the next re-list does
-		r.line = Line(r.raw, r.snap, h.now())
-		h.publish()
-		// The transcript was likely written just before the change.
-		select {
-		case h.kick <- struct{}{}:
-		default:
+	if r.said != ev.AgentStatus {
+		// The event carries no seq; the next re-list does.
+		if h.heardLocked(r, ev.AgentStatus) {
+			r.catchUp = true
+			h.showStatusLocked(r)
+		} else {
+			r.kept = true
 		}
 	}
 	return true

@@ -96,7 +96,7 @@ pocketewe works this out from the prompt on screen and the session's own files. 
 pocketewe integration install     # also: status, uninstall
 ```
 
-It puts a small script in Claude Code's `hooks/` folder and one `PermissionRequest` entry in its `settings.json`; the rest of the file stays as it is, with a copy beside it. The script tells the pocketewe on this computer which agent asks and for what, over a socket only you can open. It never answers for you, Claude Code doesn't wait for it, and nothing it passes on is written to disk. Sessions that are open pick it up by themselves. Install it again if you move the `pocketewe` binary.
+It puts a small script in Claude Code's `hooks/` folder and one `PermissionRequest` entry in its `settings.json`; the rest of the file stays as it is, with a copy beside it. The script tells the pocketewe on this computer which agent asks and for what, over a socket only you can open. It never answers for you, Claude Code doesn't wait for it, and nothing it passes on is written to disk. It also tells the app to look at the screen when herdr still takes the agent for working, which happens in a named session whose subagents ask in the background. Sessions that are open pick it up by themselves. Install it again if you move the `pocketewe` binary.
 
 ## How it works
 

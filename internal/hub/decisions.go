@@ -73,7 +73,7 @@ func onScreen(q *answer.Question, queued int) Decision {
 func queuedBehind(asks []harness.Ask, who harness.Asker, sess *harness.Session) []Decision {
 	var out []Decision
 	for _, ask := range asks {
-		if slices.ContainsFunc(who.Asks, func(a *harness.Ask) bool { return a.Agent == ask.Agent && a.At.Equal(ask.At) && ask.Tool == a.Tool }) {
+		if slices.ContainsFunc(who.Asks, func(a *harness.Ask) bool { return sameAsk(*a, ask) }) {
 			continue // on screen, or one of those that could be
 		}
 		sum := sha256.Sum256([]byte(ask.Session + "\x00" + ask.Agent + "\x00" + ask.Tool + "\x00" + ask.At.String()))
@@ -170,8 +170,8 @@ func stepHeaders(steps []answer.Step) []string {
 	return out
 }
 
-// askEvery is how often the prompt of a blocked pane nobody watches is read: a
-// watched one is read by its own poller.
+// askEvery is how often the screen of a pane nobody watches is read while a
+// prompt is or may be up: a watched one is read by its own poller.
 const askEvery = time.Second
 
 // askWait bounds one such read.
@@ -188,7 +188,7 @@ func (h *Hub) askLoop(ctx context.Context) {
 		case <-t.C:
 		case <-h.askKick:
 		}
-		for _, pane := range h.blockedUnwatched() {
+		for _, pane := range h.askingUnwatched() {
 			rctx, cancel := context.WithTimeout(ctx, askWait)
 			// A failed read keeps the last decisions; a lost herdr is logged
 			// where its connection is kept.
@@ -205,12 +205,12 @@ func (h *Hub) kickAsks() {
 	}
 }
 
-func (h *Hub) blockedUnwatched() []string {
+func (h *Hub) askingUnwatched() []string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	var out []string
 	for id, r := range h.records {
-		if r.raw.AgentStatus == herdr.StatusBlocked && h.watched[id] == nil {
+		if (r.raw.AgentStatus == herdr.StatusBlocked || h.looksLocked(r)) && h.watched[id] == nil {
 			out = append(out, id)
 		}
 	}

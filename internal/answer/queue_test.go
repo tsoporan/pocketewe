@@ -2,6 +2,8 @@ package answer
 
 import (
 	"os"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -207,5 +209,28 @@ func TestNoteField(t *testing.T) {
 	fetch := readScreen(t, "claude-fetch.txt")
 	if fetch = strings.Replace(strings.Replace(fetch, "❯ 1.", "  1.", 1), "   3. No", " ❯ 3. No", 1); Build("p", 1, fetch, Pending{}).Amending {
 		t.Error("the fetch prompt reads as a field being typed in")
+	}
+}
+
+// The line under a named session's prompt, with the name in it, is no part of
+// the prompt. And every prompt of Claude Code's is seen as an open dialog:
+// where herdr's word isn't enough, one that isn't would pass for answered.
+func TestNamedSession(t *testing.T) {
+	want, got := Parse(readScreen(t, "claude-bash-queued.txt")), Parse(readScreen(t, "claude-bash-named.txt"))
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got  %+v\nwant %+v", got, want)
+	}
+	files, err := filepath.Glob("testdata/*.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		name := filepath.Base(f)
+		if !strings.HasPrefix(name, "claude-") && !strings.HasPrefix(name, "ask") {
+			continue
+		}
+		if !DialogOpen(readScreen(t, name)) {
+			t.Errorf("%s: not seen as open", name)
+		}
 	}
 }

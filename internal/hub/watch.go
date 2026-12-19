@@ -242,6 +242,7 @@ func (h *Hub) pollDetail(ctx context.Context, paneID string, pw *paneWatch) {
 		cached = sr
 	}
 	keep := pw.detail != nil && pw.detail.Question != nil
+	holds, looks := r.holds, h.looksLocked(r)
 	h.mu.Unlock()
 
 	snap := h.readTranscript(a)
@@ -295,6 +296,9 @@ func (h *Hub) pollDetail(ctx context.Context, paneID string, pw *paneWatch) {
 		if err != nil && (keep || ctx.Err() != nil) {
 			return // keep the last question; readScreen logged the error
 		}
+		if err == nil && h.settled(r, epoch, holds, text) {
+			return
+		}
 		// On a failed first read the question is unknown and empty, so the
 		// app still gets a detail (and the quick keys).
 		got = h.question(a, epoch, text, snap)
@@ -311,6 +315,20 @@ func (h *Hub) pollDetail(ctx context.Context, paneID string, pw *paneWatch) {
 		}
 		if err == nil && answer.DialogOpen(text) {
 			got = h.question(a, epoch, text, snap)
+		}
+	case herdr.StatusWorking:
+		if !looks {
+			break
+		}
+		text := ""
+		var err error
+		if cached != nil {
+			text = cached.text
+		} else {
+			text, err = h.readScreen(ctx, paneID, pw, epoch)
+		}
+		if err == nil {
+			h.settled(r, epoch, holds, text) // a prompt there changes the epoch, checked below
 		}
 	}
 

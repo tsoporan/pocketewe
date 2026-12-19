@@ -515,6 +515,11 @@ func (s *wsHandler) do(ctx context.Context, who viewer, m inbound) *AckError {
 		if strings.TrimSpace(m.Text) == "" {
 			return fail(CodeInvalidRequest, "empty prompt")
 		}
+		// herdr refuses this too, but not where it misses the prompt that is
+		// up (see hub/held.go).
+		if s.hub.Blocked(m.PaneID) {
+			return fail(CodeAgentBlocked, "the agent is waiting on a question")
+		}
 		s.hub.PromptSent(m.PaneID)
 		return fromHerdr(s.input.Prompt(ctx, m.PaneID, m.Text))
 	case "keys":
